@@ -137,7 +137,7 @@ main { max-width: 720px; margin: 0 auto; padding: 8px 16px 8px; outline: none; }
 .sim-top { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: stretch; }
 .sim-power {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  border-radius: var(--shape-l); border: 1px solid rgba(255,255,255,.1); font-size: 11px; letter-spacing: .08em;
+  border-radius: var(--shape-l); border: 1px solid rgba(255,255,255,.1); font-size: 12px; letter-spacing: .06em;
 }
 .sim-power .ic { width: 28px; height: 28px; }
 .sim-power.lit { color: var(--led); border-color: color-mix(in srgb, var(--led) 50%, transparent); }
@@ -167,14 +167,14 @@ main { max-width: 720px; margin: 0 auto; padding: 8px 16px 8px; outline: none; }
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 6px;
   border-radius: 10px; border: 1px solid rgba(255,255,255,.08);
 }
-.sim-mod .end { font-size: 11px; color: #8b94a3; }
+.sim-mod .end { font-size: 12px; color: #8b94a3; }
 .sim-mod .dots { display: flex; flex-direction: column; gap: 4px; margin: 3px 0; }
 .sim-mod .dots i { width: 7px; height: 7px; border-radius: 50%; background: #2a3039; display: block; }
 .sim-mod .dots i.allowed { background: #3d4855; }
 .sim-mod .dots i.cur { background: var(--led); box-shadow: 0 0 6px var(--led); }
 .sim-mod .name { font-size: 15px; font-weight: 500; color: #fff; }
 .sim-mod .val { font-size: 12px; color: var(--led); min-height: 1.1em; }
-.hold { font-size: 11px; line-height: 14px; color: #8b94a3; letter-spacing: .02em; }
+.hold { font-size: 12px; line-height: 16px; color: #8b94a3; letter-spacing: .02em; }
 .hold::before { content: "✱ hold: "; color: #5f6876; }
 
 .sim-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
@@ -253,12 +253,14 @@ main { max-width: 720px; margin: 0 auto; padding: 8px 16px 8px; outline: none; }
   margin: 24px 4px 8px; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: .1px;
   color: var(--md-sys-color-on-surface-variant);
 }
-.m3-list { border-radius: var(--shape-l); background: var(--md-sys-color-surface-container-low); overflow: hidden; }
+.m3-list { display: flex; flex-direction: column; gap: 2px; border-radius: var(--shape-l); overflow: hidden; }
+.m3-list > * { border-radius: var(--shape-xs); background: var(--md-sys-color-surface-container-low); overflow: hidden; }
+/* list clips its children, so draw the keyboard focus ring inside the row */
+.m3-list .state:focus-visible, .m3-list summary:focus-visible { outline-offset: -2px; }
 .m3-li {
   display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 8px 16px;
   color: var(--md-sys-color-on-surface); text-decoration: none;
 }
-.m3-li + .m3-li { border-top: 1px solid var(--md-sys-color-outline-variant); }
 .m3-av {
   display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--shape-full);
   background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container);
@@ -285,16 +287,22 @@ main > h2, .m3-h2 { font-size: 14px; line-height: 20px; font-weight: 500; letter
 .topbar.show-title .title { opacity: 1; }
 
 /* Segmented buttons */
-.m3-seg { display: flex; margin: 0 0 16px; }
+/* Connected button group (M3 Expressive replacement for segmented buttons):
+   2px gaps, rounded outer / small inner corners; the selected button turns
+   fully round and filled; pressed buttons squeeze toward square. */
+.m3-seg { display: flex; gap: 2px; margin: 0 0 16px; }
 .m3-seg a {
-  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 12px;
-  border: 1px solid var(--md-sys-color-outline); color: var(--md-sys-color-on-surface); text-decoration: none;
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px;
+  background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); text-decoration: none;
   font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: .1px;
+  border-radius: var(--shape-s); transition: border-radius .25s cubic-bezier(.2, 0, 0, 1), background-color .15s;
 }
-.m3-seg a + a { border-left: 0; }
-.m3-seg a:first-child { border-radius: var(--shape-full) 0 0 var(--shape-full); }
-.m3-seg a:last-child { border-radius: 0 var(--shape-full) var(--shape-full) 0; }
-.m3-seg a.on { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+/* 20px = half the 40px height. A 999px "full" radius next to an 8px one would make the
+   browser scale every corner down to almost square, so use exact values here. */
+.m3-seg a:first-child { border-radius: 20px var(--shape-s) var(--shape-s) 20px; }
+.m3-seg a:last-child { border-radius: var(--shape-s) 20px 20px var(--shape-s); }
+.m3-seg a.on { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); border-radius: 20px; }
+.m3-seg a:active { border-radius: var(--shape-xs); }
 .m3-seg .ic { width: 18px; height: 18px; }
 
 /* Filter chips */
@@ -341,7 +349,6 @@ main > h2, .m3-h2 { font-size: 14px; line-height: 20px; font-weight: 500; letter
 .m3-li .m3-li-over { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: .5px; color: var(--md-sys-color-on-surface-variant); }
 
 /* Expandable list items */
-details.m3-exp + details.m3-exp { border-top: 1px solid var(--md-sys-color-outline-variant); }
 details.m3-exp summary {
   list-style: none; cursor: pointer; display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 8px 16px;
   font-size: 16px; line-height: 24px; letter-spacing: .5px;
@@ -389,7 +396,7 @@ details.m3-exp .m3-callout { margin-bottom: 0; }
   background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-primary);
   font: 700 18px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .04em; text-align: center;
 }
-.codebox.long { font-size: 11px; line-height: 13px; height: auto; padding: 6px 8px; min-width: 72px; }
+.codebox.long { font-size: 12px; line-height: 15px; height: auto; padding: 6px 8px; min-width: 72px; }
 .machine { font-size: 12px; line-height: 16px; letter-spacing: .4px; color: var(--md-sys-color-on-surface-variant); }
 
 /* Panel explanation + snackbar */
@@ -416,7 +423,7 @@ details.m3-exp .m3-callout { margin-bottom: 0; }
 /* (an absolute ::before is measured from inside the 1px border, hence the extra px) */
 .m3-chip::before { content: ""; position: absolute; left: 0; right: 0; top: -9px; bottom: -9px; }
 .m3-btn::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; }
-.m3-seg a::before { content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }
+.m3-seg a::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; }
 .m3-chips { row-gap: 16px; }
 
 /* Panel: last message stays on the page (the snackbar disappears) */

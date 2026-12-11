@@ -52,11 +52,13 @@
     ];
     return `
       <h1 class="home-h1">Laundry, sorted.</h1>
+      <div role="search" aria-label="Laundry guide">
       <label class="m3-search">
         ${icon("search")}
         <input id="homeSearch" type="search" placeholder="Search codes, problems, cycles" aria-label="Search" autocomplete="off" autocorrect="off" spellcheck="false">
         <button type="button" class="m3-search-clear state hidden" id="homeClear" aria-label="Clear search">${icon("close")}</button>
       </label>
+      </div>
       <div id="homeResults"></div>
       <div id="homeBrowse">
         <a class="m3-hero state" href="#/pick">
@@ -214,11 +216,13 @@
   // ---------- Error codes ----------
   pages.codes = (pre) => `
     ${head("Error codes", "Type what the display shows.")}
+    <div role="search" aria-label="Error codes">
     <label class="m3-search">
       ${icon("search")}
-      <input id="codeSearch" type="search" placeholder="e.g. OE, UE, d80, CL" aria-label="Error code" value="${esc(pre ? decodeURIComponent(pre) : "")}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
-      <button type="button" class="m3-search-clear state hidden" id="codeClear" aria-label="Clear">${icon("close")}</button>
+      <input id="codeSearch" type="search" placeholder="Search codes, like OE or d80" aria-label="Search error codes" value="${esc(pre ? decodeURIComponent(pre) : "")}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+      <button type="button" class="m3-search-clear state hidden" id="codeClear" aria-label="Clear search">${icon("close")}</button>
     </label>
+    </div>
     <div class="m3-chips" id="codeChips" role="group" aria-label="Filter">
       ${[["all", "All"], ["washer", "Washer"], ["dryer", "Dryer"]].map(([m, l], i) => `<button type="button" class="m3-chip state ${i ? "" : "on"}" data-m="${m}" aria-pressed="${!i}">${i ? "" : icon("check")}${l}</button>`).join("")}
     </div>
