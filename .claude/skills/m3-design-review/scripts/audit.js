@@ -65,11 +65,23 @@ function pageChecks() {
     // Links inside running text are exempt from target-size rules (WCAG 2.5.8 inline exception).
     const block = el.parentElement && el.parentElement.closest('p, li, td, div, footer, span');
     const inline = cs.display === 'inline' && block && block.innerText.trim().length > el.innerText.trim().length + 3;
-    const w = Math.round(r.width), h = Math.round(r.height);
+    // Effective target: hit-test outward from the center, so invisible extensions
+    // (e.g. an absolutely positioned ::before) count, as M3 intends.
+    el.scrollIntoView({ block: 'center', inline: 'center' });
+    const rr = el.getBoundingClientRect(); const cx = rr.left + rr.width / 2, cy = rr.top + rr.height / 2;
+    const inside = (x, y) => { const t = document.elementFromPoint(x, y); return !!t && (t === el || el.contains(t)); };
+    let w = Math.round(rr.width), h = Math.round(rr.height);
+    if (inside(cx, cy)) {
+      // distance from the center to the edge of the hit area, in quarter-pixel steps
+      const reach = (dx, dy) => { let d = 0; while (d < 40 && inside(cx + dx * (d + 0.25), cy + dy * (d + 0.25))) d += 0.25; return d + 0.25; };
+      w = Math.max(w, Math.round(reach(-1, 0) + reach(1, 0))); h = Math.max(h, Math.round(reach(0, -1) + reach(0, 1)));
+    }
     if (!inline && (w < 48 || h < 48)) out.targets.push({ el: label(el), w, h, level: (w < 44 || h < 44) ? 'below 44' : 'below 48' });
     const name = (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.innerText || el.value || el.getAttribute('title') || (el.labels && el.labels[0] && el.labels[0].innerText) || '').trim();
     if (!name) out.names.push(label(el));
   }
+
+  window.scrollTo(0, 0);
 
   // contrast + small text
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.nodeValue.trim().length > 1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });

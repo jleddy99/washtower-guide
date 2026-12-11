@@ -138,7 +138,6 @@
     </details>`;
   const steps = (items) => `<ol class="steps">${items.map((i) => `<li><span>${esc(i)}</span></li>`).join("")}</ol>`;
   const SEV = { info: ["info", "Not a problem"], diy: ["build", "You can fix it"], service: ["support_agent", "Call for service"], danger: ["warning", "Act now"] };
-  const sevChip = (lvl) => `<span class="sev ${lvl}">${icon(SEV[lvl][0])}${SEV[lvl][1]}</span>`;
 
   // ---------- What am I washing? ----------
   pages.pick = (id) => {
@@ -161,7 +160,7 @@
       <div class="load-head"><span class="m3-av">${icon(l.icon)}</span><div><h1 class="page-h1" style="padding:0;margin:0">${esc(l.name)}</h1><div class="lede" style="margin:0">${esc(l.sub)}</div></div></div>
       ${card("Wash", "local_laundry_service", l.wash)}
       ${card("Dry", "mode_heat", l.dry)}
-      ${l.tips && l.tips.length ? `<div class="m3-card outlined"><div class="card-head">${icon("lightbulb")}<h3 style="margin:0">Tips</h3></div>${ul(l.tips)}</div>` : ""}
+      ${l.tips && l.tips.length ? `<div class="m3-card outlined"><div class="card-head">${icon("lightbulb")}<h2 class="h-title">Tips</h2></div>${ul(l.tips)}</div>` : ""}
       <a class="m3-btn tonal state" href="#/panel/washer">${icon("tune")}Practice it on the panel</a>
       ${footer}`;
   }
@@ -180,7 +179,7 @@
     if (which === "washer") {
       body = D.washerCycles.map((c) => `
         <div class="m3-card outlined">
-          <h3>${esc(c.name)}</h3>
+          <h2 class="h-title">${esc(c.name)}</h2>
           <p class="t-body-m on-variant">${esc(c.what)}</p>
           <dl class="set-rows">
             <dt>Temp</dt><dd>${chips(c.temp, D.scales.washTemp)}</dd>
@@ -197,7 +196,7 @@
     } else {
       body = D.dryerCycles.map((c) => `
         <div class="m3-card outlined">
-          <h3>${esc(c.name)}</h3>
+          <h2 class="h-title">${esc(c.name)}</h2>
           <p class="t-body-m on-variant">${esc(c.what)}</p>
           <dl class="set-rows">
             <dt>Heat</dt><dd><div class="v-chips"><span class="v-chip def">${icon("check")}${esc(c.temp)}</span><span class="machine">set by the cycle</span></div></dd>
@@ -244,7 +243,13 @@
         const qq = q.replace(/o/g, "0");
         return keys.some((k) => k.startsWith(q) || k.replace(/o/g, "0").startsWith(qq)) || c.title.toLowerCase().includes(input.value.trim().toLowerCase());
       });
-      list.innerHTML = rows.length ? rows.map(codeCard).join("")
+      // Auto-open when a search narrows to one or two codes, so the answer shows at once.
+      const open = q && rows.length <= 2;
+      list.innerHTML = rows.length ? CODE_ORDER.map((lvl) => {
+          const g = rows.filter((c) => c.level === lvl);
+          return g.length ? `<h2 class="code-group ${lvl}">${icon(SEV[lvl][0])}${SEV[lvl][1]}<span class="count">${g.length}</span></h2>
+            <div class="m3-list">${g.map((c) => codeRow(c, open)).join("")}</div>` : "";
+        }).join("")
         : `<p class="lede">No matching code. Check for letters that look like numbers (O vs 0, S vs 5), or look in <a href="#/fix">Fix</a>.</p>`;
     };
     chipsEl.addEventListener("click", (ev) => {
@@ -261,15 +266,20 @@
     clear.addEventListener("click", () => { input.value = ""; render(); input.focus(); });
     render();
   };
-  function codeCard(c) {
-    return `<div class="m3-card outlined">
-      <div class="code-top">
+  // Most urgent first, then the ones you can handle yourself.
+  const CODE_ORDER = ["danger", "diy", "service", "info"];
+  function codeRow(c, open) {
+    return `<details class="m3-exp code-exp" ${open ? "open" : ""}>
+      <summary class="state">
         <span class="codebox ${c.code.length > 4 ? "long" : ""}">${esc(c.code)}</span>
-        <div><h3 style="margin:0">${esc(c.title)}</h3><div class="code-meta">${sevChip(c.level)}<span class="machine">${machineName(c.machine)}</span></div></div>
+        <span class="grow"><span class="code-title">${esc(c.title)}</span><span class="machine">${machineName(c.machine)}</span></span>
+        ${icon("keyboard_arrow_down", "exp-ic")}
+      </summary>
+      <div class="exp-body">
+        <div class="lbl">Why</div>${ul(c.causes)}
+        <div class="lbl">What to do</div>${ul(c.fix)}
       </div>
-      <div class="lbl">Why</div>${ul(c.causes)}
-      <div class="lbl">What to do</div>${ul(c.fix)}
-    </div>`;
+    </details>`;
   }
 
   // ---------- Something's off ----------
@@ -310,8 +320,8 @@
   // ---------- Step by step ----------
   pages.start = () => `
     ${head("Step by step")}
-    <div class="m3-card tonal"><div class="card-head">${icon("local_laundry_service")}<h3 style="margin:0">Washing a load</h3></div>${steps(D.quickStart.washer)}</div>
-    <div class="m3-card tonal"><div class="card-head">${icon("mode_heat")}<h3 style="margin:0">Drying a load</h3></div>${steps(D.quickStart.dryer)}</div>
+    <div class="m3-card tonal"><div class="card-head">${icon("local_laundry_service")}<h2 class="h-title">Washing a load</h2></div>${steps(D.quickStart.washer)}</div>
+    <div class="m3-card tonal"><div class="card-head">${icon("mode_heat")}<h2 class="h-title">Drying a load</h2></div>${steps(D.quickStart.dryer)}</div>
     ${callout("tip", "tune", `Practice on the <a href="#/panel/washer">interactive panel</a>: it lights up the settings just like the real thing.`)}
     ${footer}`;
 
@@ -359,8 +369,8 @@
         <div class="sim-top">
           <button class="sim-power" data-k="power" aria-label="Power">${icon("power_settings_new")}${which.toUpperCase()}</button>
           <div class="sim-display" aria-live="polite">
-            <div class="icons">${dispIcons.map((x) => { const [k, l] = x.split(":"); return `<span data-ind="${k}">${l}</span>`; }).join("")}</div>
-            <div class="readout off" id="readout">88:88</div>
+            <div class="icons">${dispIcons.map((x) => { const [k, l] = x.split(":"); return `<span data-ind="${k}">${l}<span class="sr-only"> (off)</span></span>`; }).join("")}</div>
+            <div class="readout off" id="readout" aria-hidden="true">88:88</div>
             <div class="caption" id="caption"></div>
           </div>
         </div>
@@ -387,7 +397,8 @@
       </div>
 
       <div class="m3-card tonal explain" id="explain" style="margin-top:12px">
-        <div class="what" id="what"><h3>Start with Power</h3><p class="t-body-m on-variant">Then tap any button to see what it does. Messages pop up at the bottom of the screen.</p></div>
+        <div class="sim-msg hidden" id="simMsg"></div>
+        <div class="what" id="what"><h2 class="h-title">Start with Power</h2><p class="t-body-m on-variant">Then tap any button to see what it does. What the machine does shows here.</p></div>
       </div>
 
       <h2>All the hidden "hold 3 seconds" features</h2>
@@ -421,7 +432,13 @@
       }
     };
 
-    const say = (msg, warn) => snackbar(msg, warn);
+    // The snackbar announces the message; this copy stays on the page so it can be read at any pace.
+    const simMsg = document.getElementById("simMsg");
+    const say = (msg, warn) => {
+      simMsg.classList.remove("hidden"); simMsg.classList.toggle("warn", !!warn);
+      simMsg.innerHTML = `${icon(warn ? "warning" : "info")}<div><div class="lbl">${warn ? "The machine says no" : "What happened"}</div><p class="t-body-m">${esc(msg)}</p></div>`;
+      snackbar(msg, warn);
+    };
     const explain = (key) => {
       let title, press, hold, holdKey = null;
       if (key === "power") { title = "Power"; press = "Turns the machine on or off. Turning it off mid-cycle cancels the cycle."; }
@@ -431,7 +448,7 @@
         const m = [...P.modifiers, ...P.options].find((x) => x.key === key);
         title = m.label; press = m.press; hold = m.holdDesc; holdKey = m.hold ? key : null;
       }
-      what.innerHTML = `<h3>${esc(title)}</h3>
+      what.innerHTML = `<h2 class="h-title">${esc(title)}</h2>
         <div class="lbl">Tap</div><p class="t-body-m">${esc(press)}</p>
         ${hold ? `<div class="lbl">Hold 3 seconds</div><p class="t-body-m">${esc(hold)}</p><button class="m3-btn tonal state" data-tryhold="${holdKey}">${icon("touch_app")}Try the hold</button>` : ""}`;
     };
@@ -589,7 +606,11 @@
       });
 
       // display
-      const ind = (k, on) => { const s = root.querySelector(`[data-ind="${k}"]`); if (s) s.classList.toggle("on", !!on); };
+      const ind = (k, on) => {
+        const s = root.querySelector(`[data-ind="${k}"]`); if (!s) return;
+        s.classList.toggle("on", !!on);
+        s.querySelector(".sr-only").textContent = on ? " (lit)" : " (off)";
+      };
       ind("wifi", st.on && st.wifi);
       ind("remote", st.on && st.remote);
       ind("signal", st.on && st.signal);
@@ -598,6 +619,7 @@
       ind("wrinkle", st.on && st.wrinkle);
       ind("ai", st.on && c && (isW ? (c.id === "normal" && st.temp === "Warm") : (c.id === "normal" && st.dry === "Normal" && !st.saver && !st.time)));
       readout.classList.toggle("off", !st.on);
+      readout.setAttribute("aria-hidden", st.on ? "false" : "true");
       if (!st.on) { readout.textContent = "88:88"; caption.textContent = ""; return; }
       if (st.lock) { readout.textContent = "CL"; }
       else if (isW && st.delay && !st.running) { readout.textContent = `${st.delay}:00`; }
