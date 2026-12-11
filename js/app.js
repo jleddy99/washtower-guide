@@ -1,0 +1,623 @@
+/* Laundry Guide: a tiny hash-routed reference app. Content lives in data.js. */
+(function () {
+  "use strict";
+  const D = window.DATA;
+  const view = document.getElementById("view");
+
+  // ---------- helpers ----------
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ul = (items) => `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
+  const ol = (items) => `<ol>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ol>`;
+  const chev = `<span class="chev" aria-hidden="true">›</span>`;
+  const back = (href, label) => `<a class="back" href="${href}">‹ ${esc(label)}</a>`;
+  const allowedList = (allowed, scale) => (allowed === "all" ? scale.slice() : allowed.slice());
+  const LEVEL = {
+    info: ["b-info", "Not a problem"],
+    diy: ["b-diy", "You can fix it"],
+    service: ["b-service", "Call for service"],
+    danger: ["b-danger", "Act now"],
+  };
+  const levelBadge = (lvl) => `<span class="badge ${LEVEL[lvl][0]}">${LEVEL[lvl][1]}</span>`;
+  const machineName = (m) => (m === "both" ? "Washer & dryer" : m === "washer" ? "Washer" : "Dryer");
+  const footer = `<footer class="src">Unofficial personal guide, written from the
+    <a href="${D.manualUrl}" target="_blank" rel="noopener">LG owner's manual</a> (MFL71996109).
+    Not affiliated with LG. When in doubt, the manual and your care labels win.</footer>`;
+
+  // ---------- pages ----------
+  const pages = {};
+
+  pages.home = () => {
+    const tiles = [
+      ["#/pick", "🧺", "What am I washing?", "Pick the right cycles"],
+      ["#/panel/washer", "🎛️", "Buttons & panel", "Try it, find hidden features"],
+      ["#/codes", "🔢", "Error codes", "What the display means"],
+      ["#/fix", "🛠️", "Something's off", "Smells, noises, leaks…"],
+      ["#/detergent", "🧴", "Detergent & drawer", "What goes where"],
+      ["#/loading", "👚", "Sorting & loading", "Avoid shaking & lint"],
+      ["#/start", "▶️", "Step by step", "Run a load start to finish"],
+      ["#/cycles/washer", "📋", "All cycles", "Settings each one allows"],
+      ["#/care", "🧽", "Care & cleaning", "Tub Clean, filters, vent"],
+      ["#/about", "💡", "Good to know", "Quirks & specs"],
+    ];
+    return `
+      <h1>Hi! What do you need?</h1>
+      <p class="lede">Search anything: a code like <b>OE</b>, a word like <b>smell</b> or <b>towels</b>.</p>
+      <input class="search" id="homeSearch" type="search" placeholder="Search codes, problems, cycles…" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div id="homeResults"></div>
+      <div class="tiles" id="homeTiles">
+        ${tiles.map(([h, e, t, s]) => `<a class="tile" href="${h}"><span class="em">${e}</span><b>${t}</b><span>${s}</span></a>`).join("")}
+      </div>
+      ${footer}`;
+  };
+  pages.home.after = () => {
+    const input = document.getElementById("homeSearch");
+    const out = document.getElementById("homeResults");
+    const tiles = document.getElementById("homeTiles");
+    const idx = searchIndex();
+    input.addEventListener("input", () => {
+      const q = input.value.trim().toLowerCase();
+      if (!q) { out.innerHTML = ""; tiles.classList.remove("hidden"); return; }
+      tiles.classList.add("hidden");
+      const words = q.split(/\s+/);
+      const hits = idx
+        .map((e) => ({ e, score: scoreEntry(e, q, words) }))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 12);
+      out.innerHTML = hits.length
+        ? `<div class="list">${hits.map(({ e }) => `<a class="row" href="${e.href}"><span class="em">${e.em}</span><span class="txt"><b>${esc(e.title)}</b><span>${esc(e.sub)}</span></span>${chev}</a>`).join("")}</div>`
+        : `<p class="muted">Nothing found. Try a different word, or browse the sections below.</p>`;
+    });
+  };
+
+  function searchIndex() {
+    const idx = [];
+    D.codes.forEach((c) => idx.push({ em: "🔢", title: `${c.code}: ${c.title}`, sub: machineName(c.machine), href: `#/codes/${encodeURIComponent(c.code.split(" ")[0])}`, keys: [c.code, ...(c.aliases || [])].map((k) => k.toLowerCase()), text: [c.title, ...c.causes, ...c.fix].join(" ") }));
+    D.symptoms.forEach((s, i) => idx.push({ em: "🛠️", title: s.q, sub: machineName(s.machine), href: `#/fix/${i}`, keys: [], text: s.q + " " + s.a.join(" ") }));
+    D.loads.forEach((l) => idx.push({ em: l.emoji, title: l.name, sub: l.sub, href: `#/pick/${l.id}`, keys: [], text: [l.name, l.sub, l.wash?.cycle, l.dry?.cycle, ...(l.tips || [])].join(" ") }));
+    D.washerCycles.forEach((c) => idx.push({ em: "🌀", title: `Washer: ${c.name}`, sub: c.what, href: `#/cycles/washer`, keys: [], text: c.name + " " + c.what + " " + c.notes.join(" ") }));
+    D.dryerCycles.forEach((c) => idx.push({ em: "♨️", title: `Dryer: ${c.name}`, sub: c.what, href: `#/cycles/dryer`, keys: [], text: c.name + " " + c.what + " " + c.notes.join(" ") }));
+    D.care.forEach((c) => idx.push({ em: "🧽", title: c.title, sub: "Care & cleaning", href: `#/care/${c.id}`, keys: [], text: c.title + " " + c.steps.join(" ") + " " + (c.note || "") }));
+    D.hiddenHolds.forEach(([what, w, d]) => idx.push({ em: "🎛️", title: what, sub: `Hold 3 sec: washer ${w}${d !== "—" ? `, dryer ${d}` : ""}`, href: `#/panel/washer`, keys: [], text: what + " hold" }));
+    idx.push({ em: "🧴", title: "Detergent & dispenser drawer", sub: "HE only, pods, bleach, softener", href: "#/detergent", keys: [], text: "detergent pods bleach softener dispenser drawer HE powder liquid " + D.detergentRules.join(" ") });
+    idx.push({ em: "👚", title: "Sorting & loading", sub: "Colors, lint, balance", href: "#/loading", keys: [], text: "sort sorting load loading lint colors overload balance " + D.loading.washer.join(" ") });
+    return idx;
+  }
+  function scoreEntry(e, q, words) {
+    if (e.keys.includes(q)) return 100;
+    if (e.keys.some((k) => k.startsWith(q))) return 60;
+    const hay = (e.title + " " + e.text).toLowerCase();
+    if (!words.every((w) => hay.includes(w))) return 0;
+    return e.title.toLowerCase().includes(q) ? 30 : 10;
+  }
+
+  // What am I washing?
+  pages.pick = (id) => {
+    if (id) return pickDetail(D.loads.find((l) => l.id === id));
+    return `
+      <h1>What are you washing?</h1>
+      <p class="lede">Tap one to see which washer and dryer cycles to use.</p>
+      <div class="list">
+        ${D.loads.map((l) => `<a class="row" href="#/pick/${l.id}"><span class="em">${l.emoji}</span><span class="txt"><b>${esc(l.name)}</b><span>${esc(l.sub)}</span></span>${chev}</a>`).join("")}
+      </div>
+      <p class="muted small">These are suggestions based on the manual's cycle descriptions. A garment's care label always wins.</p>
+      ${footer}`;
+  };
+  function pickDetail(l) {
+    if (!l) return notFound();
+    const step = (tag, x) => x ? `<div class="step"><div class="tag">${tag}</div><div><div class="big">${esc(x.cycle)}</div>${x.settings ? `<div class="muted">${esc(x.settings)}</div>` : ""}</div></div>` : "";
+    return `
+      ${back("#/pick", "What are you washing?")}
+      <h1>${l.emoji} ${esc(l.name)}</h1>
+      <p class="lede">${esc(l.sub)}</p>
+      <div class="card">
+        ${step("Wash", l.wash)}
+        ${step("Dry", l.dry)}
+      </div>
+      ${l.tips && l.tips.length ? `<div class="card"><h3>Tips</h3>${ul(l.tips)}</div>` : ""}
+      <p><a href="#/panel/washer">Practice setting it on the panel ›</a></p>
+      ${footer}`;
+  }
+
+  // Cycles
+  pages.cycles = (which) => {
+    which = which === "dryer" ? "dryer" : "washer";
+    const seg = `<div class="seg"><a href="#/cycles/washer" class="${which === "washer" ? "on" : ""}">Washer</a><a href="#/cycles/dryer" class="${which === "dryer" ? "on" : ""}">Dryer</a></div>`;
+    const scaleRow = (label, setting, scale) => {
+      if (!setting.def) return `<dt>${label}</dt><dd class="muted">n/a</dd>`;
+      const ok = allowedList(setting.allowed, scale);
+      return `<dt>${label}</dt><dd><div class="scale">${scale.map((v) => `<i class="${ok.includes(v) ? "ok" : ""} ${v === setting.def ? "def" : ""}">${esc(v)}</i>`).join("")}</div></dd>`;
+    };
+    const yn = (b) => (b ? "✓" : "–");
+    let body;
+    if (which === "washer") {
+      body = D.washerCycles.map((c) => `
+        <div class="card">
+          <div class="cycle-head"><h3>${esc(c.name)}</h3></div>
+          <p class="small">${esc(c.what)}</p>
+          <dl class="kv">
+            ${scaleRow("Temp", c.temp, D.scales.washTemp)}
+            ${scaleRow("Spin", c.spin, D.scales.spin)}
+            ${scaleRow("Soil", c.soil, D.scales.soil)}
+          </dl>
+          <div class="yesno">Steam ${yn(c.steam)} · Pre-wash ${yn(c.prewash)} · Extra Rinse ✓ · Delay ✓</div>
+          ${c.notes.length ? `<div class="muted small" style="margin-top:8px">${ul(c.notes)}</div>` : ""}
+        </div>`).join("") + `
+        <h2>Hidden cycles</h2>
+        ${D.washerSpecial.map((s) => `<div class="card"><h3>${esc(s.name)}</h3><p class="small">${esc(s.what)}</p><span class="badge b-plain">${esc(s.how)}</span></div>`).join("")}
+        <h2>Options</h2>
+        <div class="list">${D.washerOptions.map((o) => `<div class="row"><span class="txt"><b>${esc(o.name)}</b><span>${esc(o.what)}</span></span></div>`).join("")}</div>`;
+    } else {
+      body = D.dryerCycles.map((c) => `
+        <div class="card">
+          <div class="cycle-head"><h3>${esc(c.name)}</h3></div>
+          <p class="small">${esc(c.what)}</p>
+          <dl class="kv">
+            <dt>Heat</dt><dd>${esc(c.temp)} <span class="muted small">(set by the cycle)</span></dd>
+            ${scaleRow("Dry level", c.dry, D.scales.dryLevel)}
+          </dl>
+          <div class="yesno">Wrinkle Care ${yn(c.wrinkle)} · Energy Saver ${c.energySaver ? "✓ (on by default)" : "–"} · Time Dry ✓</div>
+          ${c.notes.length ? `<div class="muted small" style="margin-top:8px">${ul(c.notes)}</div>` : ""}
+        </div>`).join("") + `
+        <h2>Options</h2>
+        <div class="list">${D.dryerOptions.map((o) => `<div class="row"><span class="txt"><b>${esc(o.name)}</b><span>${esc(o.what)}</span></span></div>`).join("")}</div>`;
+    }
+    return `<h1>All cycles</h1><p class="lede">Filled = the cycle's default. Crossed out = not allowed on that cycle.</p>${seg}${body}${footer}`;
+  };
+
+  // Error codes
+  pages.codes = (pre) => `
+    <h1>Error codes</h1>
+    <p class="lede">Type what the display shows.</p>
+    <input class="search" id="codeSearch" type="search" placeholder="e.g. OE, UE, d80, CL" value="${esc(pre ? decodeURIComponent(pre) : "")}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+    <div class="seg" id="codeSeg"><button data-m="all" class="on">All</button><button data-m="washer">Washer</button><button data-m="dryer">Dryer</button></div>
+    <div id="codeList"></div>
+    <p class="muted small">No code but something's wrong? <a href="#/fix">Check Fix it</a>.</p>
+    ${footer}`;
+  pages.codes.after = () => {
+    const input = document.getElementById("codeSearch");
+    const list = document.getElementById("codeList");
+    const seg = document.getElementById("codeSeg");
+    let machine = "all";
+    const norm = (s) => s.toLowerCase().replace(/\s+/g, "");
+    const render = () => {
+      const q = norm(input.value);
+      const rows = D.codes.filter((c) => {
+        if (machine !== "all" && c.machine !== machine && c.machine !== "both") return false;
+        if (!q) return true;
+        const keys = [c.code, ...(c.aliases || [])].map(norm);
+        // also treat letter O and digit 0 as the same: displays make them look alike
+        const qq = q.replace(/o/g, "0");
+        return keys.some((k) => k.startsWith(q) || k.replace(/o/g, "0").startsWith(qq)) || c.title.toLowerCase().includes(input.value.trim().toLowerCase());
+      });
+      list.innerHTML = rows.length ? rows.map(codeCard).join("") : `<p class="muted">No matching code. Check for letters that look like numbers (O vs 0, S vs 5), or look in <a href="#/fix">Fix it</a>.</p>`;
+    };
+    seg.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button"); if (!b) return;
+      machine = b.dataset.m;
+      seg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+      render();
+    });
+    input.addEventListener("input", render);
+    render();
+  };
+  function codeCard(c) {
+    const long = c.code.length > 4;
+    return `<div class="card code-card">
+      <div class="code-pill ${long ? "long" : ""}">${esc(c.code)}</div>
+      <div class="code-body">
+        <div class="muted small">${machineName(c.machine)} · ${levelBadge(c.level)}</div>
+        <h3>${esc(c.title)}</h3>
+        <div class="lbl">Why</div>${ul(c.causes)}
+        <div class="lbl">What to do</div>${ul(c.fix)}
+      </div>
+    </div>`;
+  }
+
+  // Symptoms
+  pages.fix = (openIdx) => {
+    const groups = [["washer", "Washer"], ["dryer", "Dryer"], ["both", "Both"]];
+    return `
+      <h1>Something's off?</h1>
+      <p class="lede">Common problems with no error code. Showing a code? <a href="#/codes">Look it up</a>.</p>
+      ${groups.map(([m, label]) => `
+        <h2>${label}</h2>
+        ${D.symptoms.map((s, i) => s.machine !== m ? "" : `
+          <details class="q" id="fix-${i}" ${String(i) === openIdx ? "open" : ""}>
+            <summary>${esc(s.q)}</summary>
+            <div class="ans">${ul(s.a)}</div>
+          </details>`).join("")}`).join("")}
+      ${footer}`;
+  };
+  pages.fix.after = (openIdx) => scrollToId(openIdx != null ? `fix-${openIdx}` : null);
+
+  // Detergent
+  pages.detergent = () => `
+    <h1>Detergent & the drawer</h1>
+    <div class="callout warn"><b>HE detergent only</b>, and less than you think: under half of the bottle's max line for a normal load.</div>
+    <h2>What goes in each compartment</h2>
+    <div class="list">${D.dispenser.map((d) => `<div class="row"><span class="txt"><b>${esc(d.name)}</b><span>${esc(d.what)}</span></span></div>`).join("")}</div>
+    <h2>Rules of thumb</h2>
+    <div class="card">${ul(D.detergentRules)}</div>
+    ${footer}`;
+
+  // Loading
+  pages.loading = () => `
+    <h1>Sorting & loading</h1>
+    <h2>Sort by</h2>
+    <div class="card"><table class="simple"><tbody>${D.loading.sort.map(([a, b]) => `<tr><th style="border-top:0;width:30%">${esc(a)}</th><td style="border-top:0">${esc(b)}</td></tr>`).join("")}</tbody></table></div>
+    <h2>Loading the washer</h2>
+    <div class="card">${ul(D.loading.washer)}</div>
+    <div class="callout warn"><b>Waterproof items</b> (rain jackets, mattress protectors, mats) only on the <b>Bedding</b> cycle. Other cycles can make the washer shake violently.</div>
+    <h2>Loading the dryer</h2>
+    <div class="card">${ul(D.loading.dryer)}</div>
+    ${footer}`;
+
+  // Step by step
+  pages.start = () => `
+    <h1>Step by step</h1>
+    <h2>Washing a load</h2>
+    <div class="card">${ol(D.quickStart.washer)}</div>
+    <h2>Drying a load</h2>
+    <div class="card">${ol(D.quickStart.dryer)}</div>
+    <div class="callout tip">Practice on the <a href="#/panel/washer">interactive panel</a>: it lights up the settings just like the real thing.</div>
+    ${footer}`;
+
+  // Care
+  pages.care = (openId) => `
+    <h1>Care & cleaning</h1>
+    <h2>How often</h2>
+    <div class="card"><table class="simple"><tbody>${D.careSchedule.map(([a, b]) => `<tr><th style="width:30%">${esc(a)}</th><td>${esc(b)}</td></tr>`).join("")}</tbody></table></div>
+    <h2>How to</h2>
+    ${D.care.map((c) => `
+      <details class="q" id="care-${c.id}" ${c.id === openId ? "open" : ""}>
+        <summary>${esc(c.title)}</summary>
+        <div class="ans">${ol(c.steps)}${c.note ? `<div class="callout tip">${esc(c.note)}</div>` : ""}</div>
+      </details>`).join("")}
+    <div class="callout warn">Unplug before cleaning anything inside, and never spray water into the machine.</div>
+    ${footer}`;
+  pages.care.after = (openId) => scrollToId(openId ? `care-${openId}` : null);
+
+  // About
+  pages.about = () => `
+    <h1>Good to know</h1>
+    <div class="card">${ul(D.goodToKnow)}</div>
+    <h2>Hidden "hold 3 seconds" features</h2>
+    ${holdsTable()}
+    <h2>Specs</h2>
+    <div class="card"><table class="simple"><tbody>${D.specs.map(([a, b]) => `<tr><th style="width:34%">${esc(a)}</th><td>${esc(b)}</td></tr>`).join("")}</tbody></table></div>
+    <h2>Add to your home screen</h2>
+    <div class="card small">On iPhone, open this page in <b>Safari</b>, tap <b>Share</b> → <b>Add to Home Screen</b>. It opens like an app and works offline after the first visit.</div>
+    ${footer}`;
+
+  function holdsTable() {
+    return `<div class="card"><table class="simple">
+      <thead><tr><th>Feature</th><th>Washer</th><th>Dryer</th></tr></thead>
+      <tbody>${D.hiddenHolds.map(([a, w, d]) => `<tr><td><b>${esc(a)}</b></td><td>${esc(w)}</td><td>${esc(d)}</td></tr>`).join("")}</tbody>
+    </table></div>`;
+  }
+
+  // ---------- Interactive panel ----------
+  pages.panel = (which) => {
+    which = which === "dryer" ? "dryer" : "washer";
+    const P = D.panels[which];
+    const seg = `<div class="seg"><a href="#/panel/washer" class="${which === "washer" ? "on" : ""}">Washer</a><a href="#/panel/dryer" class="${which === "dryer" ? "on" : ""}">Dryer</a></div>`;
+    const dispIcons = which === "washer"
+      ? ["wifi:Wi-Fi", "remote:Remote", "door:Door lock", "signal:Sound", "ai:AI DD"]
+      : ["wifi:Wi-Fi", "remote:Remote", "lint:Lint", "signal:Sound", "ai:AI Dry", "wrinkle:Wrinkle"];
+    return `
+      <h1>Buttons & panel</h1>
+      <p class="lede">A practice copy of the ${which} controls. <b>Tap</b> a button to use it; <b>press and hold</b> to try its ✱ hidden feature. Nothing here talks to the real machine.</p>
+      ${seg}
+      <div class="sim" id="sim" data-which="${which}">
+        <div class="sim-top">
+          <button class="sim-power" data-k="power" aria-label="Power">
+            <svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>${which.toUpperCase()}
+          </button>
+          <div class="sim-display" aria-live="polite">
+            <div class="icons">${dispIcons.map((x) => { const [k, l] = x.split(":"); return `<span data-ind="${k}">${l}</span>`; }).join("")}</div>
+            <div class="readout off" id="readout">88:88</div>
+            <div class="caption" id="caption"></div>
+          </div>
+        </div>
+        <div class="sim-cycles">${P.cycles.map((c) => `<button data-k="cycle" data-v="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+        <div class="sim-mods">${P.modifiers.map((m) => `
+          <button class="sim-mod" data-k="${m.key}">
+            <span class="end">${esc(m.top)}</span>
+            <span class="dots">${"<i></i>".repeat(5)}</span>
+            <span class="end">${esc(m.bottom)}</span>
+            <span class="name">${esc(m.label)}</span>
+            <span class="val"></span>
+            ${m.hold ? `<span class="hold">${esc(m.hold)}</span>` : ""}
+          </button>`).join("")}
+        </div>
+        <div class="sim-opts">${P.options.map((o) => `
+          <button class="sim-opt" data-k="${o.key}">
+            <span class="name">${esc(o.label)}</span>
+            <span class="val"></span>
+            ${o.hold ? `<span class="hold">${esc(o.hold)}</span>` : ""}
+            <span class="state"></span>
+          </button>`).join("")}
+        </div>
+        <button class="sim-start" data-k="start"><svg viewBox="0 0 24 24"><path d="M4 5v14l9-7z"/><rect x="15" y="5" width="2.5" height="14" rx="1"/><rect x="19" y="5" width="2.5" height="14" rx="1"/></svg>Start / Pause</button>
+      </div>
+
+      <div class="card explain" id="explain">
+        <div class="fb" id="fb">Press Power to begin.</div>
+        <div class="what" id="what"><span class="muted">Tap any button to see what it does.</span></div>
+      </div>
+
+      <h2>All the hidden "hold 3 seconds" features</h2>
+      ${holdsTable()}
+      <h2>Display lights</h2>
+      <div class="list">${P.indicators.map(([a, b]) => `<div class="row"><span class="txt"><b>${esc(a)}</b><span>${esc(b)}</span></span></div>`).join("")}</div>
+      ${footer}`;
+  };
+  pages.panel.after = (which) => initSim(which === "dryer" ? "dryer" : "washer");
+
+  function initSim(which) {
+    const root = document.getElementById("sim");
+    const P = D.panels[which];
+    const fb = document.getElementById("fb");
+    const what = document.getElementById("what");
+    const readout = document.getElementById("readout");
+    const caption = document.getElementById("caption");
+    const isW = which === "washer";
+    const cycles = isW ? D.washerCycles : D.dryerCycles;
+    const byName = (n) => cycles.find((c) => c.name === n);
+    const special = isW ? { Sanitary: true, "Tub Clean": true } : {};
+
+    // Persistent settings survive power-off (as on the real machine for Control Lock).
+    const st = { on: false, cycle: null, running: false, lock: false, signal: true, wifi: false, remote: false };
+    const resetCycle = (name) => {
+      st.cycle = name; st.running = false;
+      const c = byName(name);
+      if (isW) {
+        Object.assign(st, { temp: c?.temp.def ?? null, spin: c?.spin.def ?? null, soil: c?.soil.def ?? null, steam: false, prewash: false, rinse: false, delay: 0 });
+      } else {
+        Object.assign(st, { dry: c?.dry.def ?? null, time: null, wrinkle: false, saver: !!c?.energySaver });
+      }
+    };
+
+    const say = (msg, warn) => { fb.textContent = msg; fb.className = "fb" + (warn ? " warnish" : ""); };
+    const explain = (key) => {
+      let title, press, hold, holdKey = null;
+      if (key === "power") { title = "Power"; press = "Turns the machine on or off. Turning it off mid-cycle cancels the cycle."; }
+      else if (key === "start") { title = "Start / Pause"; press = "Press and HOLD to start. Press again to pause without losing settings. If you don't start within a while, the machine switches itself off and forgets your settings."; }
+      else if (key === "cycle") { title = "Cycle buttons"; press = "Pick a cycle. Its usual settings light up, and you can change them before starting."; }
+      else {
+        const m = [...P.modifiers, ...P.options].find((x) => x.key === key);
+        title = m.label; press = m.press; hold = m.holdDesc; holdKey = m.hold ? key : null;
+      }
+      what.innerHTML = `<h3>${esc(title)}</h3>
+        <b>Tap</b>${esc(press)}
+        ${hold ? `<b>Hold 3 seconds</b>${esc(hold)}<br><button class="btn ghost" data-tryhold="${holdKey}">Try the hold</button>` : ""}`;
+    };
+    what.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-tryhold]"); if (b) act(b.dataset.tryhold, null, true);
+    });
+
+    const stepIn = (list, cur) => list[(list.indexOf(cur) + 1) % list.length];
+
+    function act(key, val, hold) {
+      if (key !== "cycle") explain(key);
+      if (key === "power") {
+        if (hold) return;
+        st.on = !st.on;
+        if (st.on) { resetCycle(P.cycles[0]); st.remote = false; say(`On. ${P.cycles[0]} is selected with its default settings.`); }
+        else { st.cycle = null; st.running = false; say("Off. Settings cleared" + (st.lock ? ", but Control Lock stays on." : ".")); }
+        return render();
+      }
+      if (!st.on) { say("The machine is off. Press Power first.", true); return render(); }
+
+      const lockKey = isW ? "soil" : "time";
+      if (st.lock && !(hold && key === lockKey)) {
+        say(`Locked: the real display shows CL and beeps. Hold ${isW ? "Soil" : "Time Dry"} for 3 seconds to unlock.`, true);
+        return render();
+      }
+      if (st.running && key !== "start" && !hold) {
+        say("It's running. Press Start/Pause to pause before changing settings.", true);
+        return render();
+      }
+
+      if (hold && st.running && (key === "steam" || key === "delay")) {
+        say("Pause first: you can't switch cycles while it's running.", true);
+        return render();
+      }
+      if (hold) return doHold(key);
+
+      const c = byName(st.cycle);
+      if (key === "cycle") {
+        explain("cycle");
+        resetCycle(val);
+        const cc = byName(val);
+        say(`${val}: ${cc.what}`);
+        return render();
+      }
+      if (key === "start") {
+        if (st.remote && !st.running) { say("Remote Start is on, so a cycle can only be started from the LG ThinQ app. Hold " + (isW ? "Spin" : "Dry Level") + " 3 sec to turn it off.", true); return render(); }
+        st.running = !st.running;
+        say(st.running
+          ? (isW ? (st.delay ? `Delay countdown started: the wash begins in ${st.delay} h.` : "Started. The door locks and the washer tumbles briefly to weigh the load. (Real machine: press and HOLD.)")
+                 : "Started. Opening the door also pauses it. (Real machine: press and HOLD.)")
+          : "Paused. Settings are kept. Press again to resume.");
+        return render();
+      }
+      if (special[st.cycle]) {
+        say(`The manual doesn't list adjustable settings for ${st.cycle}. Just press Start/Pause.`, true);
+        return render();
+      }
+
+      if (isW) {
+        if (key === "temp" || key === "spin" || key === "soil") {
+          const scale = { temp: D.scales.washTemp, spin: D.scales.spin, soil: D.scales.soil }[key];
+          const allowed = allowedList(c[key].allowed, scale);
+          if (allowed.length <= 1) { say(`Double beep: ${st.cycle} doesn't allow changing ${key === "temp" ? "temperature" : key}.`, true); return render(); }
+          st[key] = stepIn(allowed, st[key]);
+          say(`${P.modifiers.find((m) => m.key === key).label} → ${st[key]}`);
+        } else if (key === "steam" || key === "prewash") {
+          if (!c[key]) { say(`Double beep: ${key === "steam" ? "Steam" : "Pre-wash"} isn't available on ${st.cycle}.`, true); return render(); }
+          st[key] = !st[key];
+          say(`${key === "steam" ? "Steam" : "Pre-wash"} ${st[key] ? "on" : "off"}.` + (key === "prewash" && st.prewash ? " Put half a detergent dose in the pre-wash compartment." : ""));
+        } else if (key === "rinse") {
+          st.rinse = !st.rinse; say(`Extra Rinse ${st.rinse ? "on" : "off"}.`);
+        } else if (key === "delay") {
+          st.delay = st.delay >= 19 ? 0 : st.delay + 1;
+          say(st.delay ? `Delay ${st.delay} h. Each press adds an hour (max 19). Then press Start/Pause.` : "Delay off.");
+        }
+      } else {
+        if (key === "temp") { say(`${st.cycle} always dries at ${c.temp} heat on this model.`, true); }
+        else if (key === "dry") {
+          const allowed = allowedList(c.dry.allowed, D.scales.dryLevel);
+          if (st.time) { st.time = null; st.dry = c.dry.def; say(`Back to sensor drying, dry level ${st.dry}.`); }
+          else { st.dry = stepIn(allowed, st.dry); say(`Dry Level → ${st.dry}`); }
+        } else if (key === "time") {
+          const t = D.scales.timeDry;
+          st.time = st.time == null ? t[0] : (t.indexOf(st.time) === -1 || st.time >= 60 ? null : t[t.indexOf(st.time) + 1]);
+          say(st.time ? `Time Dry ${st.time} min. Keep tapping for 30, 40, 50, 60.` : "Time Dry off; back to sensor drying.");
+        } else if (key === "more" || key === "less") {
+          if (!st.time) { say(`${key === "more" ? "More" : "Less"} Time only works with Time Dry. Tap Time Dry first.`, true); return render(); }
+          st.time = Math.max(5, st.time + (key === "more" ? 5 : -5));
+          say(`Time Dry ${st.time} min.`);
+        } else if (key === "wrinkle") {
+          if (!c.wrinkle) { say(`Double beep: Wrinkle Care isn't available on ${st.cycle}.`, true); return render(); }
+          st.wrinkle = !st.wrinkle; say(`Wrinkle Care ${st.wrinkle ? "on: it'll tumble now and then after the cycle until you open the door." : "off."}`);
+        } else if (key === "saver") {
+          if (!c.energySaver) { say(`Double beep: Energy Saver is only for the Normal cycle.`, true); return render(); }
+          st.saver = !st.saver; say(`Energy Saver ${st.saver ? "on (slower, starts with unheated air)." : "off (faster)."}`);
+        }
+      }
+      render();
+    }
+
+    function doHold(key) {
+      const m = [...P.modifiers, ...P.options].find((x) => x.key === key);
+      if (!m || !m.hold) { say("Nothing special happens when you hold this one.", true); return render(); }
+      const h = m.hold;
+      if (h === "Wi-Fi") { st.wifi = true; say("Wi-Fi pairing started. On the real machine, finish setup in the LG ThinQ app (2.4 GHz Wi-Fi only)."); }
+      else if (h === "Remote") { st.remote = !st.remote; say(st.remote ? "Remote Start on. Start the cycle from the app; the door must stay closed." : "Remote Start off."); }
+      else if (h === "Control Lock") { st.lock = !st.lock; say(st.lock ? "Control Lock on. Every button except Power is locked; the door is not." : "Control Lock off (chime)."); }
+      else if (h === "Signal") { st.signal = !st.signal; say(`Beeps and end-of-cycle melody ${st.signal ? "on" : "off"}.`); }
+      else if (h === "Sanitary" || h === "Tub Clean") {
+        resetCycle(h);
+        say(h === "Sanitary" ? "Sanitary selected: a high-temperature wash. Check care labels." : "Tub Clean selected. Empty drum, cleaner in the drawer or drum, then Start/Pause.");
+      }
+      render();
+    }
+
+    function render() {
+      root.querySelector(".sim-power").classList.toggle("lit", st.on);
+      root.querySelector(".sim-start").classList.toggle("lit", st.on && st.running);
+      root.querySelectorAll(".sim-cycles button").forEach((b) => b.classList.toggle("sel", st.on && b.dataset.v === st.cycle));
+      const c = byName(st.cycle);
+      const sp = special[st.cycle];
+
+      // modifiers: dots top = highest
+      P.modifiers.forEach((m) => {
+        const el = root.querySelector(`.sim-mod[data-k="${m.key}"]`);
+        let scale, allowed = [], cur = null;
+        if (isW) {
+          scale = { temp: D.scales.washTemp, spin: D.scales.spin, soil: D.scales.soil }[m.key];
+          if (st.on && c && !sp) { allowed = allowedList(c[m.key].allowed, scale); cur = st[m.key]; }
+        } else if (m.key === "temp") {
+          scale = D.scales.dryTemp; if (st.on && c) { allowed = [c.temp]; cur = c.temp; }
+        } else if (m.key === "dry") {
+          scale = D.scales.dryLevel; if (st.on && c && !st.time) { allowed = allowedList(c.dry.allowed, scale); cur = st.dry; }
+        } else {
+          scale = D.scales.timeDry; if (st.on) { allowed = scale.slice(); cur = st.time; }
+        }
+        const dots = el.querySelectorAll(".dots i");
+        scale.slice().reverse().forEach((v, i) => {
+          dots[i].className = (allowed.includes(v) ? "allowed " : "") + (v === cur ? "cur" : "");
+        });
+        el.querySelector(".val").textContent = st.on && cur != null ? (m.key === "time" ? `${cur} min` : cur) : "";
+      });
+
+      // options
+      P.options.forEach((o) => {
+        const el = root.querySelector(`.sim-opt[data-k="${o.key}"]`);
+        let lit = false, val = "";
+        if (st.on) {
+          if (o.key === "delay") { lit = st.delay > 0; val = st.delay ? `${st.delay} h` : ""; }
+          else if (o.key === "more" || o.key === "less") { lit = false; }
+          else lit = !!st[o.key];
+        }
+        el.classList.toggle("lit", lit);
+        el.querySelector(".val").textContent = val;
+      });
+
+      // display
+      const ind = (k, on) => { const s = root.querySelector(`[data-ind="${k}"]`); if (s) s.classList.toggle("on", !!on); };
+      ind("wifi", st.on && st.wifi);
+      ind("remote", st.on && st.remote);
+      ind("signal", st.on && st.signal);
+      ind("door", st.on && st.running);
+      ind("lint", st.on && !st.running);
+      ind("wrinkle", st.on && st.wrinkle);
+      ind("ai", st.on && c && (isW ? (c.id === "normal" && st.temp === "Warm") : (c.id === "normal" && st.dry === "Normal" && !st.saver && !st.time)));
+      readout.classList.toggle("off", !st.on);
+      if (!st.on) { readout.textContent = "88:88"; caption.textContent = ""; return; }
+      if (st.lock) { readout.textContent = "CL"; }
+      else if (isW && st.delay && !st.running) { readout.textContent = `${st.delay}:00`; }
+      else if (!isW && st.time) { readout.textContent = `${Math.floor(st.time / 60)}:${String(st.time % 60).padStart(2, "0")}`; }
+      else { readout.textContent = st.running ? "▶ run" : "--:--"; }
+      caption.textContent = [st.cycle, isW && st.delay ? "delay start" : "", st.running ? "running" : ""].filter(Boolean).join(" · ");
+    }
+
+    // Tap vs. press-and-hold. Holding for ~0.7 s triggers the hidden feature.
+    let timer = null, held = false, downEl = null;
+    const clear = () => { clearTimeout(timer); timer = null; if (downEl) downEl.classList.remove("holding", "pressed"); };
+    root.addEventListener("contextmenu", (e) => e.preventDefault());
+    root.addEventListener("pointerdown", (e) => {
+      const b = e.target.closest("button[data-k]"); if (!b) return;
+      held = false; downEl = b; b.classList.add("pressed", "holding");
+      timer = setTimeout(() => { held = true; b.classList.remove("holding"); act(b.dataset.k, b.dataset.v, true); }, 700);
+    });
+    root.addEventListener("pointerup", (e) => {
+      const b = e.target.closest("button[data-k]");
+      const wasHeld = held; clear();
+      if (b && b === downEl && !wasHeld) act(b.dataset.k, b.dataset.v, false);
+      downEl = null;
+    });
+    root.addEventListener("pointercancel", () => { clear(); downEl = null; });
+    root.addEventListener("pointerleave", () => { clear(); downEl = null; });
+    root.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const b = e.target.closest("button[data-k]"); if (!b) return;
+      e.preventDefault(); act(b.dataset.k, b.dataset.v, e.shiftKey);
+    });
+    // Mouse/keyboard "click" is handled above; stop the default click from doing anything else.
+    root.addEventListener("click", (e) => e.preventDefault());
+
+    render();
+  }
+
+  // ---------- router ----------
+  function notFound() { return `<h1>Not found</h1><p><a href="#/">Go home</a></p>`; }
+  function scrollToId(id) {
+    if (!id) return;
+    const el = document.getElementById(id);
+    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: "center" }));
+  }
+  const tabFor = { home: "home", pick: "pick", panel: "panel", codes: "codes", fix: "fix" };
+
+  function route() {
+    const parts = (location.hash.replace(/^#\/?/, "") || "home").split("/");
+    const name = parts[0] || "home";
+    const arg = parts[1];
+    const page = pages[name];
+    view.innerHTML = page ? page(arg) : notFound();
+    window.scrollTo(0, 0);
+    if (page && page.after) page.after(arg);
+    document.querySelectorAll(".tabbar a").forEach((a) => a.classList.toggle("active", a.dataset.tab === (tabFor[name] || "")));
+    const h1 = view.querySelector("h1");
+    document.title = (h1 && name !== "home" ? h1.textContent.trim() + " · " : "") + "Laundry Guide";
+  }
+  window.addEventListener("hashchange", route);
+  route();
+
+  // ---------- offline support ----------
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+})();
