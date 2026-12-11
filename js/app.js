@@ -7,19 +7,23 @@
   // ---------- helpers ----------
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const ul = (items) => `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
-  const ol = (items) => `<ol>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ol>`;
-  const chev = `<span class="chev" aria-hidden="true">›</span>`;
-  const back = (href, label) => `<a class="back" href="${href}">‹ ${esc(label)}</a>`;
   const icon = (name, cls = "") =>
     `<svg class="ic ${cls}" viewBox="0 -960 960 960" aria-hidden="true"><path d="${window.ICONS[name] || ""}"/></svg>`;
+  let snackTimer = null;
+  function snackbar(msg, warn) {
+    let el = document.getElementById("snackbar");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "snackbar"; el.className = "snackbar"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.toggle("warn", !!warn);
+    el.classList.add("show");
+    clearTimeout(snackTimer);
+    snackTimer = setTimeout(() => el.classList.remove("show"), Math.max(3000, msg.length * 55));
+  }
   const allowedList = (allowed, scale) => (allowed === "all" ? scale.slice() : allowed.slice());
-  const LEVEL = {
-    info: ["b-info", "Not a problem"],
-    diy: ["b-diy", "You can fix it"],
-    service: ["b-service", "Call for service"],
-    danger: ["b-danger", "Act now"],
-  };
-  const levelBadge = (lvl) => `<span class="badge ${LEVEL[lvl][0]}">${LEVEL[lvl][1]}</span>`;
   const machineName = (m) => (m === "both" ? "Washer & dryer" : m === "washer" ? "Washer" : "Dryer");
   const footer = `<footer class="src">Unofficial personal guide, written from the
     <a href="${D.manualUrl}" target="_blank" rel="noopener">LG owner's manual</a> (MFL71996109).
@@ -103,7 +107,7 @@
     const idx = [];
     D.codes.forEach((c) => idx.push({ ic: "dialpad", title: `${c.code}: ${c.title}`, sub: machineName(c.machine), href: `#/codes/${encodeURIComponent(c.code.split(" ")[0])}`, keys: [c.code, ...(c.aliases || [])].map((k) => k.toLowerCase()), text: [c.title, ...c.causes, ...c.fix].join(" ") }));
     D.symptoms.forEach((s, i) => idx.push({ ic: "handyman", title: s.q, sub: machineName(s.machine), href: `#/fix/${i}`, keys: [], text: s.q + " " + s.a.join(" ") }));
-    D.loads.forEach((l) => idx.push({ ic: "checkroom", title: l.name, sub: l.sub, href: `#/pick/${l.id}`, keys: [], text: [l.name, l.sub, l.wash?.cycle, l.dry?.cycle, ...(l.tips || [])].join(" ") }));
+    D.loads.forEach((l) => idx.push({ ic: l.icon, title: l.name, sub: l.sub, href: `#/pick/${l.id}`, keys: [], text: [l.name, l.sub, l.wash?.cycle, l.dry?.cycle, ...(l.tips || [])].join(" ") }));
     D.washerCycles.forEach((c) => idx.push({ ic: "local_laundry_service", title: `Washer: ${c.name}`, sub: c.what, href: `#/cycles/washer`, keys: [], text: c.name + " " + c.what + " " + c.notes.join(" ") }));
     D.dryerCycles.forEach((c) => idx.push({ ic: "mode_heat", title: `Dryer: ${c.name}`, sub: c.what, href: `#/cycles/dryer`, keys: [], text: c.name + " " + c.what + " " + c.notes.join(" ") }));
     D.care.forEach((c) => idx.push({ ic: "cleaning_services", title: c.title, sub: "Care & cleaning", href: `#/care/${c.id}`, keys: [], text: c.title + " " + c.steps.join(" ") + " " + (c.note || "") }));
@@ -120,229 +124,240 @@
     return e.title.toLowerCase().includes(q) ? 30 : 10;
   }
 
-  // What am I washing?
+  // ---------- shared M3 building blocks ----------
+  const head = (title, lede) => `<h1 class="page-h1">${esc(title)}</h1>${lede ? `<p class="lede">${lede}</p>` : ""}`;
+  const seg = (base, which) => `<nav class="m3-seg" aria-label="Machine">${["washer", "dryer"].map((m) =>
+    `<a class="state ${m === which ? "on" : ""}" href="#/${base}/${m}" ${m === which ? 'aria-current="page"' : ""}>${m === which ? icon("check") : ""}${m === "washer" ? "Washer" : "Dryer"}</a>`).join("")}</nav>`;
+  const staticRow = (title, sub, ic, over) =>
+    `<div class="m3-li static">${ic ? `<span class="m3-av">${icon(ic)}</span>` : ""}<span class="m3-li-text">${over ? `<span class="m3-li-over">${esc(over)}</span>` : ""}<span class="m3-li-head">${esc(title)}</span>${sub ? `<span class="m3-li-sub">${esc(sub)}</span>` : ""}</span></div>`;
+  const callout = (kind, ic, html) => `<div class="m3-callout ${kind}">${icon(ic)}<div>${html}</div></div>`;
+  const expander = (id, title, bodyHtml, open, ic) => `
+    <details class="m3-exp" id="${id}" ${open ? "open" : ""}>
+      <summary class="state">${ic ? `<span class="m3-av">${icon(ic)}</span>` : ""}<span class="grow">${esc(title)}</span>${icon("keyboard_arrow_down", "exp-ic")}</summary>
+      <div class="exp-body ${ic ? "indent" : ""}">${bodyHtml}</div>
+    </details>`;
+  const steps = (items) => `<ol class="steps">${items.map((i) => `<li><span>${esc(i)}</span></li>`).join("")}</ol>`;
+  const SEV = { info: ["info", "Not a problem"], diy: ["build", "You can fix it"], service: ["support_agent", "Call for service"], danger: ["warning", "Act now"] };
+  const sevChip = (lvl) => `<span class="sev ${lvl}">${icon(SEV[lvl][0])}${SEV[lvl][1]}</span>`;
+
+  // ---------- What am I washing? ----------
   pages.pick = (id) => {
     if (id) return pickDetail(D.loads.find((l) => l.id === id));
     return `
-      <h1>What are you washing?</h1>
-      <p class="lede">Tap one to see which washer and dryer cycles to use.</p>
-      <div class="list">
-        ${D.loads.map((l) => `<a class="row" href="#/pick/${l.id}"><span class="em">${l.emoji}</span><span class="txt"><b>${esc(l.name)}</b><span>${esc(l.sub)}</span></span>${chev}</a>`).join("")}
-      </div>
-      <p class="muted small">These are suggestions based on the manual's cycle descriptions. A garment's care label always wins.</p>
+      ${head("What are you washing?", "Pick one to see which washer and dryer cycles to use.")}
+      <div class="m3-list">${D.loads.map((l) => listItem(`#/pick/${l.id}`, l.icon, l.name, l.sub)).join("")}</div>
+      <p class="lede" style="margin-top:12px">Suggestions based on the manual's cycle descriptions. A garment's care label always wins.</p>
       ${footer}`;
   };
   function pickDetail(l) {
     if (!l) return notFound();
-    const step = (tag, x) => x ? `<div class="step"><div class="tag">${tag}</div><div><div class="big">${esc(x.cycle)}</div>${x.settings ? `<div class="muted">${esc(x.settings)}</div>` : ""}</div></div>` : "";
+    const card = (label, ic, x) => x ? `
+      <div class="m3-card tonal ws-card">
+        <div class="over">${icon(ic)}${label}</div>
+        <div class="cyc">${esc(x.cycle)}</div>
+        ${x.settings ? `<div class="set">${esc(x.settings)}</div>` : ""}
+      </div>` : "";
     return `
-      ${back("#/pick", "What are you washing?")}
-      <h1>${l.emoji} ${esc(l.name)}</h1>
-      <p class="lede">${esc(l.sub)}</p>
-      <div class="card">
-        ${step("Wash", l.wash)}
-        ${step("Dry", l.dry)}
-      </div>
-      ${l.tips && l.tips.length ? `<div class="card"><h3>Tips</h3>${ul(l.tips)}</div>` : ""}
-      <p><a href="#/panel/washer">Practice setting it on the panel ›</a></p>
+      <div class="load-head"><span class="m3-av">${icon(l.icon)}</span><div><h1 class="page-h1" style="padding:0;margin:0">${esc(l.name)}</h1><div class="lede" style="margin:0">${esc(l.sub)}</div></div></div>
+      ${card("Wash", "local_laundry_service", l.wash)}
+      ${card("Dry", "mode_heat", l.dry)}
+      ${l.tips && l.tips.length ? `<div class="m3-card outlined"><div class="card-head">${icon("lightbulb")}<h3 style="margin:0">Tips</h3></div>${ul(l.tips)}</div>` : ""}
+      <a class="m3-btn tonal state" href="#/panel/washer">${icon("tune")}Practice it on the panel</a>
       ${footer}`;
   }
 
-  // Cycles
+  // ---------- All cycles ----------
   pages.cycles = (which) => {
     which = which === "dryer" ? "dryer" : "washer";
-    const seg = `<div class="seg"><a href="#/cycles/washer" class="${which === "washer" ? "on" : ""}">Washer</a><a href="#/cycles/dryer" class="${which === "dryer" ? "on" : ""}">Dryer</a></div>`;
-    const scaleRow = (label, setting, scale) => {
-      if (!setting.def) return `<dt>${label}</dt><dd class="muted">n/a</dd>`;
+    const chips = (setting, scale) => {
+      if (!setting.def) return `<span class="machine">Not adjustable</span>`;
       const ok = allowedList(setting.allowed, scale);
-      return `<dt>${label}</dt><dd><div class="scale">${scale.map((v) => `<i class="${ok.includes(v) ? "ok" : ""} ${v === setting.def ? "def" : ""}">${esc(v)}</i>`).join("")}</div></dd>`;
+      return `<div class="v-chips">${ok.map((v) => `<span class="v-chip ${v === setting.def ? "def" : ""}">${v === setting.def ? icon("check") : ""}${esc(v)}</span>`).join("")}</div>`;
     };
-    const yn = (b) => (b ? "✓" : "–");
+    const opts = (list) => `<div class="v-chips">${list.map((o) => `<span class="v-chip">${esc(o)}</span>`).join("")}</div>`;
+    const notes = (n) => (n.length ? `<div class="notes">${ul(n)}</div>` : "");
     let body;
     if (which === "washer") {
       body = D.washerCycles.map((c) => `
-        <div class="card">
-          <div class="cycle-head"><h3>${esc(c.name)}</h3></div>
-          <p class="small">${esc(c.what)}</p>
-          <dl class="kv">
-            ${scaleRow("Temp", c.temp, D.scales.washTemp)}
-            ${scaleRow("Spin", c.spin, D.scales.spin)}
-            ${scaleRow("Soil", c.soil, D.scales.soil)}
+        <div class="m3-card outlined">
+          <h3>${esc(c.name)}</h3>
+          <p class="t-body-m on-variant">${esc(c.what)}</p>
+          <dl class="set-rows">
+            <dt>Temp</dt><dd>${chips(c.temp, D.scales.washTemp)}</dd>
+            <dt>Spin</dt><dd>${chips(c.spin, D.scales.spin)}</dd>
+            <dt>Soil</dt><dd>${chips(c.soil, D.scales.soil)}</dd>
+            <dt>Options</dt><dd>${opts([c.steam && "Steam", c.prewash && "Pre-wash", "Extra Rinse", "Delay Wash"].filter(Boolean))}</dd>
           </dl>
-          <div class="yesno">Steam ${yn(c.steam)} · Pre-wash ${yn(c.prewash)} · Extra Rinse ✓ · Delay ✓</div>
-          ${c.notes.length ? `<div class="muted small" style="margin-top:8px">${ul(c.notes)}</div>` : ""}
+          ${notes(c.notes)}
         </div>`).join("") + `
         <h2>Hidden cycles</h2>
-        ${D.washerSpecial.map((s) => `<div class="card"><h3>${esc(s.name)}</h3><p class="small">${esc(s.what)}</p><span class="badge b-plain">${esc(s.how)}</span></div>`).join("")}
+        <div class="m3-list">${D.washerSpecial.map((s) => staticRow(s.name, `${s.what} ${s.how}.`, "touch_app")).join("")}</div>
         <h2>Options</h2>
-        <div class="list">${D.washerOptions.map((o) => `<div class="row"><span class="txt"><b>${esc(o.name)}</b><span>${esc(o.what)}</span></span></div>`).join("")}</div>`;
+        <div class="m3-list">${D.washerOptions.map((o) => staticRow(o.name, o.what)).join("")}</div>`;
     } else {
       body = D.dryerCycles.map((c) => `
-        <div class="card">
-          <div class="cycle-head"><h3>${esc(c.name)}</h3></div>
-          <p class="small">${esc(c.what)}</p>
-          <dl class="kv">
-            <dt>Heat</dt><dd>${esc(c.temp)} <span class="muted small">(set by the cycle)</span></dd>
-            ${scaleRow("Dry level", c.dry, D.scales.dryLevel)}
+        <div class="m3-card outlined">
+          <h3>${esc(c.name)}</h3>
+          <p class="t-body-m on-variant">${esc(c.what)}</p>
+          <dl class="set-rows">
+            <dt>Heat</dt><dd><div class="v-chips"><span class="v-chip def">${icon("check")}${esc(c.temp)}</span><span class="machine">set by the cycle</span></div></dd>
+            <dt>Dry level</dt><dd>${chips(c.dry, D.scales.dryLevel)}</dd>
+            <dt>Options</dt><dd>${opts([c.wrinkle && "Wrinkle Care", c.energySaver && "Energy Saver (on)", "Time Dry"].filter(Boolean))}</dd>
           </dl>
-          <div class="yesno">Wrinkle Care ${yn(c.wrinkle)} · Energy Saver ${c.energySaver ? "✓ (on by default)" : "–"} · Time Dry ✓</div>
-          ${c.notes.length ? `<div class="muted small" style="margin-top:8px">${ul(c.notes)}</div>` : ""}
+          ${notes(c.notes)}
         </div>`).join("") + `
         <h2>Options</h2>
-        <div class="list">${D.dryerOptions.map((o) => `<div class="row"><span class="txt"><b>${esc(o.name)}</b><span>${esc(o.what)}</span></span></div>`).join("")}</div>`;
+        <div class="m3-list">${D.dryerOptions.map((o) => staticRow(o.name, o.what)).join("")}</div>`;
     }
-    return `<h1>All cycles</h1><p class="lede">Filled = the cycle's default. Crossed out = not allowed on that cycle.</p>${seg}${body}${footer}`;
+    return `${head("All cycles", "Each cycle's choices. The filled chip with a check is its default.")}${seg("cycles", which)}${body}${footer}`;
   };
 
-  // Error codes
+  // ---------- Error codes ----------
   pages.codes = (pre) => `
-    <h1>Error codes</h1>
-    <p class="lede">Type what the display shows.</p>
-    <input class="search" id="codeSearch" type="search" placeholder="e.g. OE, UE, d80, CL" value="${esc(pre ? decodeURIComponent(pre) : "")}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
-    <div class="seg" id="codeSeg"><button data-m="all" class="on">All</button><button data-m="washer">Washer</button><button data-m="dryer">Dryer</button></div>
+    ${head("Error codes", "Type what the display shows.")}
+    <label class="m3-search">
+      ${icon("search")}
+      <input id="codeSearch" type="search" placeholder="e.g. OE, UE, d80, CL" aria-label="Error code" value="${esc(pre ? decodeURIComponent(pre) : "")}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+      <button type="button" class="m3-search-clear state hidden" id="codeClear" aria-label="Clear">${icon("close")}</button>
+    </label>
+    <div class="m3-chips" id="codeChips" role="group" aria-label="Filter">
+      ${[["all", "All"], ["washer", "Washer"], ["dryer", "Dryer"]].map(([m, l], i) => `<button type="button" class="m3-chip state ${i ? "" : "on"}" data-m="${m}" aria-pressed="${!i}">${i ? "" : icon("check")}${l}</button>`).join("")}
+    </div>
     <div id="codeList"></div>
-    <p class="muted small">No code but something's wrong? <a href="#/fix">Check Fix it</a>.</p>
+    <p class="lede" style="margin-top:12px">No code but something's wrong? <a href="#/fix">Check Fix</a>.</p>
     ${footer}`;
   pages.codes.after = () => {
     const input = document.getElementById("codeSearch");
+    const clear = document.getElementById("codeClear");
     const list = document.getElementById("codeList");
-    const seg = document.getElementById("codeSeg");
+    const chipsEl = document.getElementById("codeChips");
     let machine = "all";
     const norm = (s) => s.toLowerCase().replace(/\s+/g, "");
     const render = () => {
+      clear.classList.toggle("hidden", !input.value);
       const q = norm(input.value);
       const rows = D.codes.filter((c) => {
         if (machine !== "all" && c.machine !== machine && c.machine !== "both") return false;
         if (!q) return true;
         const keys = [c.code, ...(c.aliases || [])].map(norm);
-        // also treat letter O and digit 0 as the same: displays make them look alike
+        // treat letter O and digit 0 as the same: the display makes them look alike
         const qq = q.replace(/o/g, "0");
         return keys.some((k) => k.startsWith(q) || k.replace(/o/g, "0").startsWith(qq)) || c.title.toLowerCase().includes(input.value.trim().toLowerCase());
       });
-      list.innerHTML = rows.length ? rows.map(codeCard).join("") : `<p class="muted">No matching code. Check for letters that look like numbers (O vs 0, S vs 5), or look in <a href="#/fix">Fix it</a>.</p>`;
+      list.innerHTML = rows.length ? rows.map(codeCard).join("")
+        : `<p class="lede">No matching code. Check for letters that look like numbers (O vs 0, S vs 5), or look in <a href="#/fix">Fix</a>.</p>`;
     };
-    seg.addEventListener("click", (ev) => {
+    chipsEl.addEventListener("click", (ev) => {
       const b = ev.target.closest("button"); if (!b) return;
       machine = b.dataset.m;
-      seg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+      chipsEl.querySelectorAll("button").forEach((x) => {
+        const on = x === b;
+        x.classList.toggle("on", on); x.setAttribute("aria-pressed", on);
+        x.innerHTML = (on ? icon("check") : "") + x.textContent;
+      });
       render();
     });
     input.addEventListener("input", render);
+    clear.addEventListener("click", () => { input.value = ""; render(); input.focus(); });
     render();
   };
   function codeCard(c) {
-    const long = c.code.length > 4;
-    return `<div class="card code-card">
-      <div class="code-pill ${long ? "long" : ""}">${esc(c.code)}</div>
-      <div class="code-body">
-        <div class="muted small">${machineName(c.machine)} · ${levelBadge(c.level)}</div>
-        <h3>${esc(c.title)}</h3>
-        <div class="lbl">Why</div>${ul(c.causes)}
-        <div class="lbl">What to do</div>${ul(c.fix)}
+    return `<div class="m3-card outlined">
+      <div class="code-top">
+        <span class="codebox ${c.code.length > 4 ? "long" : ""}">${esc(c.code)}</span>
+        <div><h3 style="margin:0">${esc(c.title)}</h3><div class="code-meta">${sevChip(c.level)}<span class="machine">${machineName(c.machine)}</span></div></div>
       </div>
+      <div class="lbl">Why</div>${ul(c.causes)}
+      <div class="lbl">What to do</div>${ul(c.fix)}
     </div>`;
   }
 
-  // Symptoms
+  // ---------- Something's off ----------
   pages.fix = (openIdx) => {
     const groups = [["washer", "Washer"], ["dryer", "Dryer"], ["both", "Both"]];
     return `
-      <h1>Something's off?</h1>
-      <p class="lede">Common problems with no error code. Showing a code? <a href="#/codes">Look it up</a>.</p>
+      ${head("Something's off?", `Common problems with no error code. Showing a code? <a href="#/codes">Look it up</a>.`)}
       ${groups.map(([m, label]) => `
         <h2>${label}</h2>
-        ${D.symptoms.map((s, i) => s.machine !== m ? "" : `
-          <details class="q" id="fix-${i}" ${String(i) === openIdx ? "open" : ""}>
-            <summary>${esc(s.q)}</summary>
-            <div class="ans">${ul(s.a)}</div>
-          </details>`).join("")}`).join("")}
+        <div class="m3-list">${D.symptoms.map((s, i) => s.machine !== m ? "" : expander(`fix-${i}`, s.q, ul(s.a), String(i) === openIdx)).join("")}</div>`).join("")}
       ${footer}`;
   };
   pages.fix.after = (openIdx) => scrollToId(openIdx != null ? `fix-${openIdx}` : null);
 
-  // Detergent
+  // ---------- Detergent ----------
+  const DISP_ICON = { "Pre-wash": "timer", "Main wash": "soap", "Bleach": "sanitizer", "Fabric softener": "spa" };
   pages.detergent = () => `
-    <h1>Detergent & the drawer</h1>
-    <div class="callout warn"><b>HE detergent only</b>, and less than you think: under half of the bottle's max line for a normal load.</div>
+    ${head("Detergent & the drawer")}
+    ${callout("warn", "warning", "<b>HE detergent only</b>, and less than you think: under half of the bottle's max line for a normal load.")}
     <h2>What goes in each compartment</h2>
-    <div class="list">${D.dispenser.map((d) => `<div class="row"><span class="txt"><b>${esc(d.name)}</b><span>${esc(d.what)}</span></span></div>`).join("")}</div>
+    <div class="m3-list">${D.dispenser.map((d) => staticRow(d.name, d.what, DISP_ICON[d.name] || "soap")).join("")}</div>
     <h2>Rules of thumb</h2>
-    <div class="card">${ul(D.detergentRules)}</div>
+    <div class="m3-card tonal">${ul(D.detergentRules)}</div>
     ${footer}`;
 
-  // Loading
+  // ---------- Sorting & loading ----------
   pages.loading = () => `
-    <h1>Sorting & loading</h1>
+    ${head("Sorting & loading")}
     <h2>Sort by</h2>
-    <div class="card"><table class="simple"><tbody>${D.loading.sort.map(([a, b]) => `<tr><th style="border-top:0;width:30%">${esc(a)}</th><td style="border-top:0">${esc(b)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="m3-list">${D.loading.sort.map(([a, b]) => staticRow(a, b)).join("")}</div>
     <h2>Loading the washer</h2>
-    <div class="card">${ul(D.loading.washer)}</div>
-    <div class="callout warn"><b>Waterproof items</b> (rain jackets, mattress protectors, mats) only on the <b>Bedding</b> cycle. Other cycles can make the washer shake violently.</div>
+    <div class="m3-card tonal">${ul(D.loading.washer)}</div>
+    ${callout("warn", "warning", "<b>Waterproof items</b> (rain jackets, mattress protectors, mats) only on the <b>Bedding</b> cycle. Other cycles can make the washer shake violently.")}
     <h2>Loading the dryer</h2>
-    <div class="card">${ul(D.loading.dryer)}</div>
+    <div class="m3-card tonal">${ul(D.loading.dryer)}</div>
     ${footer}`;
 
-  // Step by step
+  // ---------- Step by step ----------
   pages.start = () => `
-    <h1>Step by step</h1>
-    <h2>Washing a load</h2>
-    <div class="card">${ol(D.quickStart.washer)}</div>
-    <h2>Drying a load</h2>
-    <div class="card">${ol(D.quickStart.dryer)}</div>
-    <div class="callout tip">Practice on the <a href="#/panel/washer">interactive panel</a>: it lights up the settings just like the real thing.</div>
+    ${head("Step by step")}
+    <div class="m3-card tonal"><div class="card-head">${icon("local_laundry_service")}<h3 style="margin:0">Washing a load</h3></div>${steps(D.quickStart.washer)}</div>
+    <div class="m3-card tonal"><div class="card-head">${icon("mode_heat")}<h3 style="margin:0">Drying a load</h3></div>${steps(D.quickStart.dryer)}</div>
+    ${callout("tip", "tune", `Practice on the <a href="#/panel/washer">interactive panel</a>: it lights up the settings just like the real thing.`)}
     ${footer}`;
 
-  // Care
+  // ---------- Care ----------
+  const CARE_ICON = { tubclean: "local_laundry_service", seal: "mop", drawer: "soap", drain: "filter_alt", inlet: "water_drop", lint: "filter_list", vent: "air", scale: "waves", cold: "ac_unit" };
   pages.care = (openId) => `
-    <h1>Care & cleaning</h1>
+    ${head("Care & cleaning")}
     <h2>How often</h2>
-    <div class="card"><table class="simple"><tbody>${D.careSchedule.map(([a, b]) => `<tr><th style="width:30%">${esc(a)}</th><td>${esc(b)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="m3-list">${D.careSchedule.map(([a, b]) => staticRow(b, null, null, a)).join("")}</div>
     <h2>How to</h2>
-    ${D.care.map((c) => `
-      <details class="q" id="care-${c.id}" ${c.id === openId ? "open" : ""}>
-        <summary>${esc(c.title)}</summary>
-        <div class="ans">${ol(c.steps)}${c.note ? `<div class="callout tip">${esc(c.note)}</div>` : ""}</div>
-      </details>`).join("")}
-    <div class="callout warn">Unplug before cleaning anything inside, and never spray water into the machine.</div>
+    <div class="m3-list">${D.care.map((c) => expander(`care-${c.id}`, c.title,
+      steps(c.steps) + (c.note ? callout("tip", "lightbulb", esc(c.note)) : ""), c.id === openId, CARE_ICON[c.id])).join("")}</div>
+    ${callout("warn", "warning", "Unplug before cleaning anything inside, and never spray water into the machine.")}
     ${footer}`;
   pages.care.after = (openId) => scrollToId(openId ? `care-${openId}` : null);
 
-  // About
+  // ---------- Good to know ----------
   pages.about = () => `
-    <h1>Good to know</h1>
-    <div class="card">${ul(D.goodToKnow)}</div>
+    ${head("Good to know")}
+    <div class="m3-card tonal">${ul(D.goodToKnow)}</div>
     <h2>Hidden "hold 3 seconds" features</h2>
-    ${holdsTable()}
+    ${holdsList()}
     <h2>Specs</h2>
-    <div class="card"><table class="simple"><tbody>${D.specs.map(([a, b]) => `<tr><th style="width:34%">${esc(a)}</th><td>${esc(b)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="m3-list">${D.specs.map(([a, b]) => staticRow(b, null, null, a)).join("")}</div>
     <h2>Add to your home screen</h2>
-    <div class="card small">On iPhone, open this page in <b>Safari</b>, tap <b>Share</b> → <b>Add to Home Screen</b>. It opens like an app and works offline after the first visit.</div>
+    <div class="m3-card tonal t-body-m">On iPhone, open this page in <b>Safari</b>, tap <b>Share</b>, then <b>Add to Home Screen</b>. It opens like an app and works offline after the first visit.</div>
     ${footer}`;
 
-  function holdsTable() {
-    return `<div class="card"><table class="simple">
-      <thead><tr><th>Feature</th><th>Washer</th><th>Dryer</th></tr></thead>
-      <tbody>${D.hiddenHolds.map(([a, w, d]) => `<tr><td><b>${esc(a)}</b></td><td>${esc(w)}</td><td>${esc(d)}</td></tr>`).join("")}</tbody>
-    </table></div>`;
+  function holdsList() {
+    return `<div class="m3-list">${D.hiddenHolds.map(([a, w, d]) =>
+      staticRow(a, `Washer: ${w}${d !== "—" ? ` · Dryer: ${d}` : ""}`, "touch_app")).join("")}</div>`;
   }
 
   // ---------- Interactive panel ----------
   pages.panel = (which) => {
     which = which === "dryer" ? "dryer" : "washer";
     const P = D.panels[which];
-    const seg = `<div class="seg"><a href="#/panel/washer" class="${which === "washer" ? "on" : ""}">Washer</a><a href="#/panel/dryer" class="${which === "dryer" ? "on" : ""}">Dryer</a></div>`;
     const dispIcons = which === "washer"
       ? ["wifi:Wi-Fi", "remote:Remote", "door:Door lock", "signal:Sound", "ai:AI DD"]
       : ["wifi:Wi-Fi", "remote:Remote", "lint:Lint", "signal:Sound", "ai:AI Dry", "wrinkle:Wrinkle"];
     return `
-      <h1>Buttons & panel</h1>
-      <p class="lede">A practice copy of the ${which} controls. <b>Tap</b> a button to use it; <b>press and hold</b> to try its ✱ hidden feature. Nothing here talks to the real machine.</p>
-      ${seg}
+      ${head("Buttons & panel", `A practice copy of the ${which} controls. <b>Tap</b> a button to use it; <b>press and hold</b> to try its ✱ hidden feature. Nothing here talks to the real machine.`)}
+      ${seg("panel", which)}
       <div class="sim" id="sim" data-which="${which}">
         <div class="sim-top">
-          <button class="sim-power" data-k="power" aria-label="Power">
-            <svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>${which.toUpperCase()}
-          </button>
+          <button class="sim-power" data-k="power" aria-label="Power">${icon("power_settings_new")}${which.toUpperCase()}</button>
           <div class="sim-display" aria-live="polite">
             <div class="icons">${dispIcons.map((x) => { const [k, l] = x.split(":"); return `<span data-ind="${k}">${l}</span>`; }).join("")}</div>
             <div class="readout off" id="readout">88:88</div>
@@ -365,21 +380,20 @@
             <span class="name">${esc(o.label)}</span>
             <span class="val"></span>
             ${o.hold ? `<span class="hold">${esc(o.hold)}</span>` : ""}
-            <span class="state"></span>
+            <span class="led"></span>
           </button>`).join("")}
         </div>
-        <button class="sim-start" data-k="start"><svg viewBox="0 0 24 24"><path d="M4 5v14l9-7z"/><rect x="15" y="5" width="2.5" height="14" rx="1"/><rect x="19" y="5" width="2.5" height="14" rx="1"/></svg>Start / Pause</button>
+        <button class="sim-start" data-k="start">${icon("play_pause")}Start / Pause</button>
       </div>
 
-      <div class="card explain" id="explain">
-        <div class="fb" id="fb">Press Power to begin.</div>
-        <div class="what" id="what"><span class="muted">Tap any button to see what it does.</span></div>
+      <div class="m3-card tonal explain" id="explain" style="margin-top:12px">
+        <div class="what" id="what"><h3>Start with Power</h3><p class="t-body-m on-variant">Then tap any button to see what it does. Messages pop up at the bottom of the screen.</p></div>
       </div>
 
       <h2>All the hidden "hold 3 seconds" features</h2>
-      ${holdsTable()}
+      ${holdsList()}
       <h2>Display lights</h2>
-      <div class="list">${P.indicators.map(([a, b]) => `<div class="row"><span class="txt"><b>${esc(a)}</b><span>${esc(b)}</span></span></div>`).join("")}</div>
+      <div class="m3-list">${P.indicators.map(([a, b]) => staticRow(a, b)).join("")}</div>
       ${footer}`;
   };
   pages.panel.after = (which) => initSim(which === "dryer" ? "dryer" : "washer");
@@ -387,7 +401,6 @@
   function initSim(which) {
     const root = document.getElementById("sim");
     const P = D.panels[which];
-    const fb = document.getElementById("fb");
     const what = document.getElementById("what");
     const readout = document.getElementById("readout");
     const caption = document.getElementById("caption");
@@ -408,7 +421,7 @@
       }
     };
 
-    const say = (msg, warn) => { fb.textContent = msg; fb.className = "fb" + (warn ? " warnish" : ""); };
+    const say = (msg, warn) => snackbar(msg, warn);
     const explain = (key) => {
       let title, press, hold, holdKey = null;
       if (key === "power") { title = "Power"; press = "Turns the machine on or off. Turning it off mid-cycle cancels the cycle."; }
@@ -419,8 +432,8 @@
         title = m.label; press = m.press; hold = m.holdDesc; holdKey = m.hold ? key : null;
       }
       what.innerHTML = `<h3>${esc(title)}</h3>
-        <b>Tap</b>${esc(press)}
-        ${hold ? `<b>Hold 3 seconds</b>${esc(hold)}<br><button class="btn ghost" data-tryhold="${holdKey}">Try the hold</button>` : ""}`;
+        <div class="lbl">Tap</div><p class="t-body-m">${esc(press)}</p>
+        ${hold ? `<div class="lbl">Hold 3 seconds</div><p class="t-body-m">${esc(hold)}</p><button class="m3-btn tonal state" data-tryhold="${holdKey}">${icon("touch_app")}Try the hold</button>` : ""}`;
     };
     what.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-tryhold]"); if (b) act(b.dataset.tryhold, null, true);
@@ -650,11 +663,21 @@
     backBtn.href = name === "pick" && arg ? "#/pick" : "#/";
     const h1 = view.querySelector("h1");
     document.title = (h1 && name !== "home" ? h1.textContent.trim() + " · " : "") + "Laundry Guide";
+    topTitle.textContent = h1 ? h1.textContent.trim() : "Laundry Guide";
+    const sb = document.getElementById("snackbar"); if (sb) sb.classList.remove("show");
+    onScroll();
   }
   const backBtn = document.getElementById("backBtn");
   backBtn.innerHTML = icon("arrow_back");
   const topbar = document.querySelector(".topbar");
-  window.addEventListener("scroll", () => topbar.classList.toggle("scrolled", window.scrollY > 4), { passive: true });
+  const topTitle = topbar.querySelector(".title");
+  // M3 top app bar: tint on scroll, and show the page title once the big heading has scrolled under the bar.
+  function onScroll() {
+    topbar.classList.toggle("scrolled", window.scrollY > 4);
+    const h1 = view.querySelector("h1");
+    topbar.classList.toggle("show-title", !!h1 && h1.getBoundingClientRect().bottom < topbar.offsetHeight);
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener("hashchange", route);
   route();
 

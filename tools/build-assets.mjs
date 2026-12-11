@@ -14,6 +14,11 @@ const ICONS = [
   "search", "close", "arrow_back", "chevron_right", "check", "lightbulb",
   "checkroom", "soap", "apparel", "view_list", "format_list_numbered", "cleaning_services",
   "info", "build", "support_agent", "warning", "mode_heat", "water_drop",
+  // load types
+  "bathtub", "hiking", "spa", "texture", "bed", "umbrella", "bolt", "sanitizer", "air",
+  // content pages
+  "keyboard_arrow_down", "timer", "opacity", "mop", "filter_alt", "filter_list", "waves", "ac_unit",
+  "power_settings_new", "play_pause", "lock", "wifi", "volume_up", "touch_app", "schedule", "arrow_forward",
 ];
 const FILLED = ["home", "local_laundry_service", "tune", "dialpad", "handyman"];
 
