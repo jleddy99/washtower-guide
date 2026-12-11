@@ -10,6 +10,8 @@
   const ol = (items) => `<ol>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ol>`;
   const chev = `<span class="chev" aria-hidden="true">›</span>`;
   const back = (href, label) => `<a class="back" href="${href}">‹ ${esc(label)}</a>`;
+  const icon = (name, cls = "") =>
+    `<svg class="ic ${cls}" viewBox="0 -960 960 960" aria-hidden="true"><path d="${window.ICONS[name] || ""}"/></svg>`;
   const allowedList = (allowed, scale) => (allowed === "all" ? scale.slice() : allowed.slice());
   const LEVEL = {
     info: ["b-info", "Not a problem"],
@@ -26,49 +28,63 @@
   // ---------- pages ----------
   const pages = {};
 
+  const listItem = (href, ic, title, sub) =>
+    `<a class="m3-li state" href="${href}"><span class="m3-av">${icon(ic)}</span><span class="m3-li-text"><span class="m3-li-head">${esc(title)}</span>${sub ? `<span class="m3-li-sub">${esc(sub)}</span>` : ""}</span>${icon("chevron_right", "m3-li-trail")}</a>`;
+
   pages.home = () => {
     const groups = [
       ["Learn & use", [
-        ["#/detergent", "🧴", "Detergent & drawer", "What goes where"],
-        ["#/pick", "🧺", "What am I washing?", "Pick the right cycles"],
-        ["#/loading", "👚", "Sorting & loading", "Avoid shaking & lint"],
-        ["#/panel/washer", "🎛️", "Buttons & panel", "Try it, find hidden features"],
-        ["#/cycles/washer", "📋", "All cycles", "Settings each one allows"],
-        ["#/start", "▶️", "Step by step", "Run a load start to finish"],
+        ["#/detergent", "soap", "Detergent & drawer", "What goes where"],
+        ["#/loading", "apparel", "Sorting & loading", "Avoid shaking and lint"],
+        ["#/panel/washer", "tune", "Buttons & panel", "Practice, find hidden features"],
+        ["#/cycles/washer", "view_list", "All cycles", "Settings each one allows"],
+        ["#/start", "format_list_numbered", "Step by step", "Run a load start to finish"],
       ]],
       ["Troubleshooting & maintenance", [
-        ["#/fix", "🛠️", "Something's off", "Smells, noises, leaks…"],
-        ["#/codes", "🔢", "Error codes", "What the display means"],
-        ["#/care", "🧽", "Care & cleaning", "Tub Clean, filters, vent"],
+        ["#/fix", "handyman", "Something's off", "Smells, noises, leaks"],
+        ["#/codes", "dialpad", "Error codes", "What the display means"],
+        ["#/care", "cleaning_services", "Care & cleaning", "Tub Clean, filters, vent"],
       ]],
     ];
     return `
       <h1 class="home-h1">Laundry, sorted.</h1>
-      <input class="search" id="homeSearch" type="search" placeholder="Search: OE, smell, towels…" autocomplete="off" autocorrect="off" spellcheck="false">
+      <label class="m3-search">
+        ${icon("search")}
+        <input id="homeSearch" type="search" placeholder="Search codes, problems, cycles" aria-label="Search" autocomplete="off" autocorrect="off" spellcheck="false">
+        <button type="button" class="m3-search-clear state hidden" id="homeClear" aria-label="Clear search">${icon("close")}</button>
+      </label>
       <div id="homeResults"></div>
-      <div id="homeTiles">
-        <a class="card gtk" href="#/about">
-          <h3>Good to know</h3>
-          ${ul(D.goodToKnow.slice(0, 4))}
-          <span class="more">… more</span>
+      <div id="homeBrowse">
+        <a class="m3-hero state" href="#/pick">
+          ${icon("checkroom", "m3-hero-ic")}
+          <span class="m3-hero-body">
+            <span class="t-title-l">What am I washing?</span>
+            <span class="t-body-m">Pick a load type to get the washer and dryer settings.</span>
+            <span class="m3-btn filled">Choose a load</span>
+          </span>
         </a>
-        ${groups.map(([title, tiles]) => `
-          <h2>${title}</h2>
-          <div class="tiles">
-            ${tiles.map(([h, e, t, s]) => `<a class="tile" href="${h}"><span class="em">${e}</span><b>${t}</b><span>${s}</span></a>`).join("")}
-          </div>`).join("")}
+        <section class="m3-tip">
+          <h2 class="m3-tip-head">${icon("lightbulb")}<span>Good to know</span></h2>
+          <ul class="t-body-m">${D.goodToKnow.slice(0, 2).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+          <a class="m3-btn text state" href="#/about">See all tips</a>
+        </section>
+        ${groups.map(([title, items]) => `
+          <h2 class="m3-section">${title}</h2>
+          <div class="m3-list">${items.map((i) => listItem(...i)).join("")}</div>`).join("")}
       </div>
       ${footer}`;
   };
   pages.home.after = () => {
     const input = document.getElementById("homeSearch");
+    const clear = document.getElementById("homeClear");
     const out = document.getElementById("homeResults");
-    const tiles = document.getElementById("homeTiles");
+    const browse = document.getElementById("homeBrowse");
     const idx = searchIndex();
-    input.addEventListener("input", () => {
+    const run = () => {
       const q = input.value.trim().toLowerCase();
-      if (!q) { out.innerHTML = ""; tiles.classList.remove("hidden"); return; }
-      tiles.classList.add("hidden");
+      clear.classList.toggle("hidden", !input.value);
+      if (!q) { out.innerHTML = ""; browse.classList.remove("hidden"); return; }
+      browse.classList.add("hidden");
       const words = q.split(/\s+/);
       const hits = idx
         .map((e) => ({ e, score: scoreEntry(e, q, words) }))
@@ -76,22 +92,24 @@
         .sort((a, b) => b.score - a.score)
         .slice(0, 12);
       out.innerHTML = hits.length
-        ? `<div class="list">${hits.map(({ e }) => `<a class="row" href="${e.href}"><span class="em">${e.em}</span><span class="txt"><b>${esc(e.title)}</b><span>${esc(e.sub)}</span></span>${chev}</a>`).join("")}</div>`
-        : `<p class="muted">Nothing found. Try a different word, or browse the sections below.</p>`;
-    });
+        ? `<div class="m3-list">${hits.map(({ e }) => listItem(e.href, e.ic, e.title, e.sub)).join("")}</div>`
+        : `<p class="on-variant t-body-m">Nothing found. Try a different word, like a code (OE) or a problem (smell).</p>`;
+    };
+    input.addEventListener("input", run);
+    clear.addEventListener("click", () => { input.value = ""; run(); input.focus(); });
   };
 
   function searchIndex() {
     const idx = [];
-    D.codes.forEach((c) => idx.push({ em: "🔢", title: `${c.code}: ${c.title}`, sub: machineName(c.machine), href: `#/codes/${encodeURIComponent(c.code.split(" ")[0])}`, keys: [c.code, ...(c.aliases || [])].map((k) => k.toLowerCase()), text: [c.title, ...c.causes, ...c.fix].join(" ") }));
-    D.symptoms.forEach((s, i) => idx.push({ em: "🛠️", title: s.q, sub: machineName(s.machine), href: `#/fix/${i}`, keys: [], text: s.q + " " + s.a.join(" ") }));
-    D.loads.forEach((l) => idx.push({ em: l.emoji, title: l.name, sub: l.sub, href: `#/pick/${l.id}`, keys: [], text: [l.name, l.sub, l.wash?.cycle, l.dry?.cycle, ...(l.tips || [])].join(" ") }));
-    D.washerCycles.forEach((c) => idx.push({ em: "🌀", title: `Washer: ${c.name}`, sub: c.what, href: `#/cycles/washer`, keys: [], text: c.name + " " + c.what + " " + c.notes.join(" ") }));
-    D.dryerCycles.forEach((c) => idx.push({ em: "♨️", title: `Dryer: ${c.name}`, sub: c.what, href: `#/cycles/dryer`, keys: [], text: c.name + " " + c.what + " " + c.notes.join(" ") }));
-    D.care.forEach((c) => idx.push({ em: "🧽", title: c.title, sub: "Care & cleaning", href: `#/care/${c.id}`, keys: [], text: c.title + " " + c.steps.join(" ") + " " + (c.note || "") }));
-    D.hiddenHolds.forEach(([what, w, d]) => idx.push({ em: "🎛️", title: what, sub: `Hold 3 sec: washer ${w}${d !== "—" ? `, dryer ${d}` : ""}`, href: `#/panel/washer`, keys: [], text: what + " hold" }));
-    idx.push({ em: "🧴", title: "Detergent & dispenser drawer", sub: "HE only, pods, bleach, softener", href: "#/detergent", keys: [], text: "detergent pods bleach softener dispenser drawer HE powder liquid " + D.detergentRules.join(" ") });
-    idx.push({ em: "👚", title: "Sorting & loading", sub: "Colors, lint, balance", href: "#/loading", keys: [], text: "sort sorting load loading lint colors overload balance " + D.loading.washer.join(" ") });
+    D.codes.forEach((c) => idx.push({ ic: "dialpad", title: `${c.code}: ${c.title}`, sub: machineName(c.machine), href: `#/codes/${encodeURIComponent(c.code.split(" ")[0])}`, keys: [c.code, ...(c.aliases || [])].map((k) => k.toLowerCase()), text: [c.title, ...c.causes, ...c.fix].join(" ") }));
+    D.symptoms.forEach((s, i) => idx.push({ ic: "handyman", title: s.q, sub: machineName(s.machine), href: `#/fix/${i}`, keys: [], text: s.q + " " + s.a.join(" ") }));
+    D.loads.forEach((l) => idx.push({ ic: "checkroom", title: l.name, sub: l.sub, href: `#/pick/${l.id}`, keys: [], text: [l.name, l.sub, l.wash?.cycle, l.dry?.cycle, ...(l.tips || [])].join(" ") }));
+    D.washerCycles.forEach((c) => idx.push({ ic: "local_laundry_service", title: `Washer: ${c.name}`, sub: c.what, href: `#/cycles/washer`, keys: [], text: c.name + " " + c.what + " " + c.notes.join(" ") }));
+    D.dryerCycles.forEach((c) => idx.push({ ic: "mode_heat", title: `Dryer: ${c.name}`, sub: c.what, href: `#/cycles/dryer`, keys: [], text: c.name + " " + c.what + " " + c.notes.join(" ") }));
+    D.care.forEach((c) => idx.push({ ic: "cleaning_services", title: c.title, sub: "Care & cleaning", href: `#/care/${c.id}`, keys: [], text: c.title + " " + c.steps.join(" ") + " " + (c.note || "") }));
+    D.hiddenHolds.forEach(([what, w, d]) => idx.push({ ic: "tune", title: what, sub: `Hold 3 sec: washer ${w}${d !== "—" ? `, dryer ${d}` : ""}`, href: `#/panel/washer`, keys: [], text: what + " hold" }));
+    idx.push({ ic: "soap", title: "Detergent & dispenser drawer", sub: "HE only, pods, bleach, softener", href: "#/detergent", keys: [], text: "detergent pods bleach softener dispenser drawer HE powder liquid " + D.detergentRules.join(" ") });
+    idx.push({ ic: "apparel", title: "Sorting & loading", sub: "Colors, lint, balance", href: "#/loading", keys: [], text: "sort sorting load loading lint colors overload balance " + D.loading.washer.join(" ") });
     return idx;
   }
   function scoreEntry(e, q, words) {
@@ -620,10 +638,23 @@
     view.innerHTML = page ? page(arg) : notFound();
     window.scrollTo(0, 0);
     if (page && page.after) page.after(arg);
-    document.querySelectorAll(".tabbar a").forEach((a) => a.classList.toggle("active", a.dataset.tab === (tabFor[name] || "")));
+    const activeTab = tabFor[name] || "";
+    document.querySelectorAll(".tabbar a").forEach((a) => {
+      const on = a.dataset.tab === activeTab;
+      a.classList.toggle("active", on);
+      if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      a.querySelector(".pill").innerHTML = icon(on ? a.dataset.icon + "-fill" : a.dataset.icon);
+    });
+    document.body.classList.toggle("is-home", name === "home");
+    // Back arrow goes to the parent screen: a load's detail → the load list, everything else → home.
+    backBtn.href = name === "pick" && arg ? "#/pick" : "#/";
     const h1 = view.querySelector("h1");
     document.title = (h1 && name !== "home" ? h1.textContent.trim() + " · " : "") + "Laundry Guide";
   }
+  const backBtn = document.getElementById("backBtn");
+  backBtn.innerHTML = icon("arrow_back");
+  const topbar = document.querySelector(".topbar");
+  window.addEventListener("scroll", () => topbar.classList.toggle("scrolled", window.scrollY > 4), { passive: true });
   window.addEventListener("hashchange", route);
   route();
 

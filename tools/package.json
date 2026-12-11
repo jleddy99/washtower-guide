@@ -1,0 +1,14 @@
+{
+  "name": "laundry-guide-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild build-assets.mjs --bundle --platform=node --format=esm --outfile=.build.mjs --log-level=error && node .build.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/roboto-flex": "^5",
+    "@material-symbols/svg-400": "*",
+    "@material/material-color-utilities": "*",
+    "esbuild": "*"
+  }
+}
