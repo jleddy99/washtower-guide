@@ -27,25 +27,36 @@
   const pages = {};
 
   pages.home = () => {
-    const tiles = [
-      ["#/pick", "🧺", "What am I washing?", "Pick the right cycles"],
-      ["#/panel/washer", "🎛️", "Buttons & panel", "Try it, find hidden features"],
-      ["#/codes", "🔢", "Error codes", "What the display means"],
-      ["#/fix", "🛠️", "Something's off", "Smells, noises, leaks…"],
-      ["#/detergent", "🧴", "Detergent & drawer", "What goes where"],
-      ["#/loading", "👚", "Sorting & loading", "Avoid shaking & lint"],
-      ["#/start", "▶️", "Step by step", "Run a load start to finish"],
-      ["#/cycles/washer", "📋", "All cycles", "Settings each one allows"],
-      ["#/care", "🧽", "Care & cleaning", "Tub Clean, filters, vent"],
-      ["#/about", "💡", "Good to know", "Quirks & specs"],
+    const groups = [
+      ["Learn & use", [
+        ["#/detergent", "🧴", "Detergent & drawer", "What goes where"],
+        ["#/pick", "🧺", "What am I washing?", "Pick the right cycles"],
+        ["#/loading", "👚", "Sorting & loading", "Avoid shaking & lint"],
+        ["#/panel/washer", "🎛️", "Buttons & panel", "Try it, find hidden features"],
+        ["#/cycles/washer", "📋", "All cycles", "Settings each one allows"],
+        ["#/start", "▶️", "Step by step", "Run a load start to finish"],
+      ]],
+      ["Troubleshooting & maintenance", [
+        ["#/fix", "🛠️", "Something's off", "Smells, noises, leaks…"],
+        ["#/codes", "🔢", "Error codes", "What the display means"],
+        ["#/care", "🧽", "Care & cleaning", "Tub Clean, filters, vent"],
+      ]],
     ];
     return `
-      <h1>Hi! What do you need?</h1>
-      <p class="lede">Search anything: a code like <b>OE</b>, a word like <b>smell</b> or <b>towels</b>.</p>
-      <input class="search" id="homeSearch" type="search" placeholder="Search codes, problems, cycles…" autocomplete="off" autocorrect="off" spellcheck="false">
+      <h1 class="home-h1">Laundry, sorted.</h1>
+      <input class="search" id="homeSearch" type="search" placeholder="Search: OE, smell, towels…" autocomplete="off" autocorrect="off" spellcheck="false">
       <div id="homeResults"></div>
-      <div class="tiles" id="homeTiles">
-        ${tiles.map(([h, e, t, s]) => `<a class="tile" href="${h}"><span class="em">${e}</span><b>${t}</b><span>${s}</span></a>`).join("")}
+      <div id="homeTiles">
+        <a class="card gtk" href="#/about">
+          <h3>Good to know</h3>
+          ${ul(D.goodToKnow.slice(0, 4))}
+          <span class="more">… more</span>
+        </a>
+        ${groups.map(([title, tiles]) => `
+          <h2>${title}</h2>
+          <div class="tiles">
+            ${tiles.map(([h, e, t, s]) => `<a class="tile" href="${h}"><span class="em">${e}</span><b>${t}</b><span>${s}</span></a>`).join("")}
+          </div>`).join("")}
       </div>
       ${footer}`;
   };

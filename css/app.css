@@ -289,5 +289,11 @@ table.simple th { color: var(--ink-3); font-weight: 600; font-size: .78rem; text
 @media (prefers-color-scheme: dark) { .btn { color: #071a22; } }
 .btn.ghost { background: var(--accent-soft); color: var(--accent); }
 
+a.card.gtk { display: block; color: var(--ink); text-decoration: none; }
+a.card.gtk:active { transform: scale(.985); }
+.gtk .more { display: block; margin-top: 10px; color: var(--accent); font-weight: 600; font-size: .92rem; }
+.gtk h3 { margin-bottom: 8px; }
+.home-h1 { margin-bottom: 14px; }
+
 footer.src { color: var(--ink-3); font-size: .8rem; margin: 28px 0 8px; text-align: center; }
 .hidden { display: none !important; }
